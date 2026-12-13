@@ -11,23 +11,43 @@
 <div class="stars"></div>
 <header class="topbar">
   <div class="brand">ThinkinPlanet</div>
-  <button id="hamburger" class="hamburger" aria-label="메뉴">☰</button>
+  <nav class="sector-nav" aria-label="분면 단계">
+    <button type="button" data-sector="0" class="active">01 시작</button>
+    <button type="button" data-sector="1">02 일·월·년</button>
+    <button type="button" data-sector="2">03 3D 우주</button>
+    <button type="button" data-sector="3">04 첫 행성</button>
+  </nav>
+  <div class="header-right">
+    <div id="clock-readout" class="clock">1/4 · 000°</div>
+    <button id="hamburger" class="hamburger" aria-label="메뉴">☰</button>
+  </div>
 </header>
 
 <section class="landing">
-  <div class="orbit">
-    <div class="slide" style="--base:0deg"><div class="orbit-card"><h1>생각이 모여 행성이 됩니다</h1><p>하루의 생각은 오늘의 행성이 되고, 쌓인 날들은 월의 행성, 년의 행성으로 이어집니다.</p></div></div>
-    <div class="slide" style="--base:90deg"><div class="orbit-card"><h1>일 · 월 · 년</h1><p>매일 적은 생각이 한 달이 되고 한 해가 됩니다. 기간별로 내가 무엇을 생각했는지 한눈에 돌아보세요.</p></div></div>
-    <div class="slide" style="--base:180deg"><div class="orbit-card"><h1>3D 우주에서 보기</h1><p>행성을 돌려보고 확대해 보세요. 행성을 누르면 그 안에 담긴 생각이 펼쳐집니다.</p></div></div>
-    <div class="slide" style="--base:270deg"><div class="orbit-card"><h1>지금 첫 행성을 만드세요</h1><p>로그인하고 오늘의 생각을 보내 보세요. 생각 하나가 우주의 시작입니다.</p></div></div>
+  <div class="stage">
+    <div class="sun"></div>
+    <div class="orbit">
+      <div class="slide" style="--base:0deg"><div class="orbit-card"><h1>생각이 모여 행성이 됩니다</h1><p>하루의 생각은 오늘의 행성이 되고, 쌓인 날들은 월의 행성, 년의 행성으로 이어집니다.</p></div></div>
+      <div class="slide" style="--base:90deg"><div class="orbit-card"><h1>일 · 월 · 년</h1><p>매일 적은 생각이 한 달이 되고 한 해가 됩니다. 기간별로 내가 무엇을 생각했는지 한눈에 돌아보세요.</p></div></div>
+      <div class="slide" style="--base:180deg"><div class="orbit-card"><h1>3D 우주에서 보기</h1><p>행성을 돌려보고 확대해 보세요. 행성을 누르면 그 안에 담긴 생각이 펼쳐집니다.</p></div></div>
+      <div class="slide" style="--base:270deg"><div class="orbit-card"><h1>지금 첫 행성을 만드세요</h1><p>로그인하고 오늘의 생각을 보내 보세요. 생각 하나가 우주의 시작입니다.</p></div></div>
+    </div>
   </div>
-  <div class="landing-nav">
-    <button id="prev" aria-label="이전">◀</button>
-    <div id="dots" class="dots"></div>
-    <button id="next" aria-label="다음">▶</button>
-    <button id="btn-login">로그인</button>
-    <button id="btn-signup" class="primary">회원가입</button>
-  </div>
+
+  <aside class="panel">
+    <div id="panel-label" class="panel-label">01/04 분면 · 시작</div>
+    <h1 id="panel-title">생각이 모여 행성이 됩니다</h1>
+    <p id="panel-desc">하루의 생각은 오늘의 행성이 되고, 쌓인 날들은 월의 행성, 년의 행성으로 이어집니다.</p>
+    <div class="panel-actions">
+      <button id="btn-login">로그인</button>
+      <button id="btn-signup" class="primary">회원가입</button>
+    </div>
+    <div class="landing-nav">
+      <button id="prev" aria-label="이전">◀</button>
+      <div id="dots" class="dots"></div>
+      <button id="next" aria-label="다음">▶</button>
+    </div>
+  </aside>
 </section>
 
 <div id="overlay" class="overlay hidden"></div>

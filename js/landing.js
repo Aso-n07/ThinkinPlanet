@@ -29,12 +29,29 @@
     return ((-k % N) + N) % N;
   }
 
+  // PC 정보 패널 / 시계 / 분면 알약 메뉴를 현재 정면 카드에 맞춰 갱신
+  const panelLabel = document.getElementById('panel-label');
+  const panelTitle = document.getElementById('panel-title');
+  const panelDesc = document.getElementById('panel-desc');
+  const clock = document.getElementById('clock-readout');
+  const pills = [...document.querySelectorAll('.sector-nav button')];
+
   function render() {
     orbit.style.setProperty('--theta', `${angle}deg`);
     const f = frontIndex();
     slides.forEach((s, i) => s.classList.toggle('front', i === f));
     dots.forEach((d, i) => d.classList.toggle('active', i === f));
+    pills.forEach((p, i) => p.classList.toggle('active', i === f));
+
+    const card = slides[f].querySelector('.orbit-card');
+    panelTitle.textContent = card.querySelector('h1').textContent;
+    panelDesc.textContent = card.querySelector('p').textContent;
+    panelLabel.textContent = `0${f + 1}/0${N} 분면 · ${pills[f].textContent.replace(/^0\d\s*/, '')}`;
+    const deg = ((angle % 360) + 360) % 360;
+    clock.textContent = `${f + 1}/${N} · ${String(Math.round(deg)).padStart(3, '0')}°`;
   }
+
+  pills.forEach((p, i) => p.addEventListener('click', () => goTo(i)));
 
   // 시계 방향으로 n 칸 (음수면 반시계)
   function rotateBy(n) {
