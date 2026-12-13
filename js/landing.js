@@ -9,8 +9,9 @@
   const N = slides.length;
   const STEP = 360 / N; // 카드 간격 90°
 
-  // 각 카드의 궤도 위치(base) 지정: 0deg = 정면(위쪽)
-  slides.forEach((s, i) => s.style.setProperty('--base', `${i * STEP}deg`));
+  // 카드 배치: 시계 방향 회전에서 카드 i+1 은 카드 i 의 왼쪽(270°)에서 올라온다.
+  // 따라서 카드 i 의 base = (N - i) * 90° → 스크롤이 내려갈수록 1 → 2 → 3 → 4 순서로 시간이 흐르듯 넘어감
+  slides.forEach((s, i) => s.style.setProperty('--base', `${((N - i) % N) * STEP}deg`));
 
   // 점(dot) 표시: 클릭하면 해당 카드까지 스크롤
   const dots = slides.map((_, i) => {
@@ -36,7 +37,7 @@
   // 현재 정면(위쪽)에 있는 카드 인덱스
   function frontIndex() {
     const k = Math.round(currentAngle() / STEP);
-    return ((-k % N) + N) % N;
+    return ((k % N) + N) % N;
   }
 
   function render() {
@@ -57,8 +58,7 @@
 
   // 목표 카드가 정면에 오도록 스크롤 (시계 방향 최단 경로)
   function goTo(i) {
-    const k = (N - i) % N; // 이 칸 수만큼 시계 방향으로 회전해야 카드 i가 정면
-    window.scrollTo({ top: k * window.innerHeight, behavior: 'smooth' });
+    window.scrollTo({ top: i * window.innerHeight, behavior: 'smooth' }); // 카드 i 는 스크롤 i 화면에서 정면
   }
 
   pills.forEach((p, i) => p.addEventListener('click', () => goTo(i)));
