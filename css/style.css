@@ -48,12 +48,14 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 25; }
 
 /* 랜딩: 원형 궤도 회전
-   구조: .orbit(중심, 시계 방향으로 회전) > .slide(궤도 위 위치) > .card(역회전으로 항상 똑바로)
+   구조: .orbit(중심, 스크롤에 따라 시계 방향 회전) > .slide(궤도 위 위치) > .orbit-card(역회전으로 항상 똑바로)
    각도 합: orbit(--theta) + slide(--base) + card(-(--base + --theta)) = 0 → 카드는 기울어지지 않음 */
 @property --theta { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 
-/* PC 레이아웃 (Orbitalis 시안): 좌측 궤도 스테이지 + 우측 정보 패널 */
-.landing { height: 100vh; overflow: hidden; position: relative; display: grid; grid-template-columns: 1.35fr 1fr; padding-top: 60px;
+/* 스크롤 트랙: 스크롤 1화면 = 궤도 1/4 회전 (4장 x 1화면 = 400vh) */
+.scroll-track { height: 400vh; }
+/* PC 레이아웃 (Orbitalis 시안): 좌측 궤도 스테이지 + 우측 정보 패널. 화면에 고정(sticky) */
+.landing { height: 100vh; overflow: hidden; position: sticky; top: 0; display: grid; grid-template-columns: 1.35fr 1fr; padding-top: 60px;
   --R: min(230px, 31vh); --cw: min(300px, 36vw); --ch: min(170px, 23vh); }
 .stage { position: relative; height: 100%; overflow: hidden; }
 .stage .sun { position: absolute; left: -140px; bottom: -140px; width: 460px; height: 460px; border-radius: 50%;
@@ -65,7 +67,7 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
 #panel-desc { color: var(--muted); font-size: 16px; line-height: 1.7; margin: 0 0 8px; }
 .panel-actions { display: flex; gap: 10px; }
 .orbit { position: absolute; left: 50%; top: 50%; width: 0; height: 0;
-  transform: rotate(var(--theta)); transition: --theta 450ms cubic-bezier(0.22, 1, 0.36, 1); }
+  transform: rotate(var(--theta)); } /* 각도는 스크롤에 직접 연동 (전환 없음) */
 .slide { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch);
   margin: calc(var(--ch) / -2) 0 0 calc(var(--cw) / -2);
   transform: rotate(var(--base)) translateY(calc(var(--R) * -1)); }
@@ -89,8 +91,7 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
 .header-right { display: flex; align-items: center; gap: 12px; }
 .clock { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted);
   border: 1px solid var(--line); border-radius: 9999px; padding: 6px 12px; }
-.landing-nav button { padding: 8px 14px; }
-.dots { display: flex; gap: 8px; margin: 0 8px; }
+.dots { display: flex; gap: 8px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); border: 0; padding: 0; cursor: pointer; }
 .dot.active { background: var(--accent); }
 .stars { position: fixed; inset: 0; pointer-events: none;
