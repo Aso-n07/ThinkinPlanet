@@ -1,16 +1,16 @@
-// 게시판 + 3D 행성 뷰
+// 게시판 + 3D 행성 뷰 (Supabase 기반)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = (s) => document.querySelector(s);
-const user = TP.currentUser();
+const user = await TP.currentUser();
 if (!user) location.href = 'index.html';
 
 // ---------- 게시판 ----------
 $('#date').value = TP.today();
 
-function renderList() {
-  const items = TP.listThoughts(user.id);
+async function renderList() {
+  const items = await TP.listThoughts();
   $('#list').innerHTML = items.length ? '' : '<p style="color:#9aa3c7">아직 보낸 생각이 없습니다.</p>';
   for (const t of items) {
     const el = document.createElement('div');
@@ -19,20 +19,20 @@ function renderList() {
       <div class="body"></div>
       <div class="actions"><button data-act="edit">수정</button><button data-act="del" class="danger">삭제</button></div>`;
     el.querySelector('.body').textContent = t.content;
-    el.querySelector('[data-act="edit"]').onclick = () => {
+    el.querySelector('[data-act="edit"]').onclick = async () => {
       const next = prompt('내용을 수정하세요', t.content);
-      if (next !== null && next.trim()) { TP.updateThought(t.id, next); renderList(); }
+      if (next !== null && next.trim()) { await TP.updateThought(t.id, next); renderList(); }
     };
-    el.querySelector('[data-act="del"]').onclick = () => {
-      if (confirm('이 생각을 삭제할까요?')) { TP.deleteThought(t.id); renderList(); }
+    el.querySelector('[data-act="del"]').onclick = async () => {
+      if (confirm('이 생각을 삭제할까요?')) { await TP.deleteThought(t.id); renderList(); }
     };
     $('#list').appendChild(el);
   }
 }
 
-$('#save').addEventListener('click', () => {
+$('#save').addEventListener('click', async () => {
   try {
-    TP.addThought(user.id, $('#content').value, $('#date').value);
+    await TP.addThought($('#content').value, $('#date').value);
     $('#content').value = '';
     $('#form-error').textContent = '';
     renderList();
@@ -46,7 +46,6 @@ const pointer = new THREE.Vector2();
 const planetMeshes = [];
 
 function initScene() {
-  const host = $('#scene');
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05060f);
   camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 200);
@@ -54,7 +53,7 @@ function initScene() {
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(devicePixelRatio);
   renderer.setSize(innerWidth, innerHeight);
-  host.appendChild(renderer.domElement);
+  $('#scene').appendChild(renderer.domElement);
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.minDistance = 4;
@@ -65,7 +64,6 @@ function initScene() {
   sun.position.set(8, 10, 10);
   scene.add(sun);
 
-  // 배경 별
   const starGeo = new THREE.BufferGeometry();
   const pts = [];
   for (let i = 0; i < 1500; i++) pts.push((Math.random() - 0.5) * 120, (Math.random() - 0.5) * 120, (Math.random() - 0.5) * 120);
@@ -89,28 +87,28 @@ function initScene() {
   })();
 }
 
-// 행성 색은 기간 키로 고정 (같은 기간이면 항상 같은 색)
+// 행성 색은 기간 키로 고정
 function colorFor(key) {
   let h = 0;
   for (const c of key) h = (h * 31 + c.charCodeAt(0)) % 360;
   return new THREE.Color(`hsl(${h}, 60%, 55%)`);
 }
 
-function buildPlanetsView(type) {
+async function buildPlanetsView(type) {
   currentType = type;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.type === type));
   while (group.children.length) group.remove(group.children[0]);
   planetMeshes.length = 0;
+  document.getElementById('empty-msg')?.remove();
 
-  const planets = TP.buildPlanets(user.id).filter(p => p.type === type)
+  const planets = (await TP.buildPlanets()).filter(p => p.type === type)
     .sort((a, b) => a.key.localeCompare(b.key));
-  // 행성을 나선형으로 배치
   planets.forEach((p, i) => {
     const angle = i * 0.9;
     const r = 2 + i * 1.3;
-    const geo = new THREE.SphereGeometry(p.size, 48, 48);
-    const mat = new THREE.MeshStandardMaterial({ color: colorFor(p.key), roughness: 0.6, metalness: 0.1 });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(p.size, 48, 48),
+      new THREE.MeshStandardMaterial({ color: colorFor(p.key), roughness: 0.6, metalness: 0.1 }));
     mesh.position.set(Math.cos(angle) * r, Math.sin(i * 0.5) * 1.2, Math.sin(angle) * r);
     mesh.userData = p;
     group.add(mesh);
@@ -118,13 +116,11 @@ function buildPlanetsView(type) {
   });
   if (!planets.length) {
     const msg = document.createElement('div');
-    msg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:#9aa3c7';
     msg.id = 'empty-msg';
+    msg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:#9aa3c7';
     msg.textContent = '아직 이 기간의 행성이 없습니다. 게시판에서 생각을 보내 보세요.';
-    document.querySelector('#scene').appendChild(msg);
+    $('#scene').appendChild(msg);
   }
-  const old = document.getElementById('empty-msg');
-  if (old && planets.length) old.remove();
 }
 
 function onClick(e) {
@@ -151,7 +147,7 @@ function openPlanetModal(p) {
   $('#modal').classList.remove('hidden');
 }
 
-window.showView = function (v) {
+window.showView = async function (v) {
   const board = v === 'board';
   $('#view-board').classList.toggle('hidden', !board);
   $('#view-planet').classList.toggle('hidden', board);
@@ -159,7 +155,7 @@ window.showView = function (v) {
   $('#tab-planet').classList.toggle('active', !board);
   if (!board) {
     if (!renderer) initScene();
-    buildPlanetsView(currentType);
+    await buildPlanetsView(currentType);
   } else renderList();
 };
 

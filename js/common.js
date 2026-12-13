@@ -1,9 +1,9 @@
-// 공통: 햄버거 드로어, 로그인/가입 모달, 탈퇴 선택
+// 공통: 햄버거 드로어, 로그인/가입 모달, 탈퇴 선택 (Supabase 기반, async)
 (function () {
   const $ = (s) => document.querySelector(s);
 
-  function renderDrawer() {
-    const u = TP.currentUser();
+  async function renderDrawer() {
+    const u = await TP.currentUser();
     $('#who') && ($('#who').textContent = u ? `${u.nickname} (${u.email})` : '로그인하지 않음');
     $('#menu-logged-in') && $('#menu-logged-in').classList.toggle('hidden', !u);
     $('#menu-logged-out') && $('#menu-logged-out').classList.toggle('hidden', !!u);
@@ -26,24 +26,26 @@
     $('#auth-switch').textContent = mode === 'login' ? '계정이 없으신가요? 회원가입' : '이미 계정이 있나요? 로그인';
     $('#auth-error').textContent = '';
   }
-  function submitAuth() {
+  async function submitAuth() {
     const email = $('#auth-email').value.trim();
     const pw = $('#auth-pw').value;
     try {
       if (!email || pw.length < 6) throw new Error('이메일과 6자 이상 비밀번호를 입력해 주세요.');
-      if (authMode === 'login') TP.signIn(email, pw);
-      else TP.signUp(email, pw, $('#auth-nick').value.trim() || email.split('@')[0]);
+      if (authMode === 'login') await TP.signIn(email, pw);
+      else await TP.signUp(email, pw, $('#auth-nick').value.trim() || email.split('@')[0]);
       location.reload();
     } catch (e) { $('#auth-error').textContent = e.message; }
   }
-  function withdraw() {
+  async function withdraw() {
     const mode = document.querySelector('input[name="wd"]:checked').value;
     const msg = mode === 'purge'
       ? '모든 생각과 행성 데이터가 완전히 삭제됩니다. 탈퇴할까요?'
       : '개인정보는 삭제되고 글은 익명으로 보관됩니다. 탈퇴할까요?';
     if (!confirm(msg)) return;
-    TP.deleteAccount(mode);
-    location.href = 'index.html';
+    try {
+      await TP.deleteAccount(mode);
+      location.href = 'index.html';
+    } catch (e) { alert(e.message); }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -54,7 +56,7 @@
     $('#auth-submit') && $('#auth-submit').addEventListener('click', submitAuth);
     $('#auth-switch') && $('#auth-switch').addEventListener('click', () => setAuthMode(authMode === 'login' ? 'signup' : 'login'));
     $('#auth-close') && $('#auth-close').addEventListener('click', () => $('#auth-modal').classList.add('hidden'));
-    $('#btn-logout') && $('#btn-logout').addEventListener('click', () => { TP.signOut(); location.href = 'index.html'; });
+    $('#btn-logout') && $('#btn-logout').addEventListener('click', async () => { await TP.signOut(); location.href = 'index.html'; });
     $('#btn-withdraw') && $('#btn-withdraw').addEventListener('click', () => $('#withdraw-box').classList.toggle('hidden'));
     $('#btn-withdraw-confirm') && $('#btn-withdraw-confirm').addEventListener('click', withdraw);
     renderDrawer();

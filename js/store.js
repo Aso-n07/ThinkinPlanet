@@ -1,118 +1,105 @@
-// 데이터 계층 + 행성 규칙 (일/월/년)
-// 지금은 localStorage 로 동작하고, Supabase 연결 시 같은 함수 인터페이스를 유지합니다.
-(function (global) {
-  const KEY_USERS = 'tp_users';
-  const KEY_SESSION = 'tp_session';
-  const KEY_THOUGHTS = 'tp_thoughts';
+// 데이터 계층 (Supabase) + 행성 규칙 (일/월/년)
+// 모든 함수는 async 입니다. 테이블/RLS 는 supabase/schema.sql 기준.
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-  const read = (k, d) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d));
-  const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-  const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+const sb = createClient(window.TP_CONFIG.SUPABASE_URL, window.TP_CONFIG.SUPABASE_KEY);
 
-  // ---- 인증 ----
-  function signUp(email, password, nickname) {
-    const users = read(KEY_USERS, []);
-    if (users.some(u => u.email === email)) throw new Error('이미 가입된 이메일입니다.');
-    const user = { id: uid(), email, password, nickname, created_at: new Date().toISOString() };
-    users.push(user);
-    write(KEY_USERS, users);
-    write(KEY_SESSION, user.id);
-    return user;
-  }
-  function signIn(email, password) {
-    const user = read(KEY_USERS, []).find(u => u.email === email && u.password === password);
-    if (!user) throw new Error('이메일 또는 비밀번호가 올바르지 않습니다.');
-    write(KEY_SESSION, user.id);
-    return user;
-  }
-  function signOut() { localStorage.removeItem(KEY_SESSION); }
-  function currentUser() {
-    const id = read(KEY_SESSION, null);
-    return id ? read(KEY_USERS, []).find(u => u.id === id) || null : null;
-  }
-  // mode: 'purge' 완전 삭제 | 'retain' 보관(개인정보 제거, 글은 익명 보관)
-  function deleteAccount(mode) {
-    const user = currentUser();
-    if (!user) throw new Error('로그인이 필요합니다.');
-    let users = read(KEY_USERS, []).filter(u => u.id !== user.id);
-    let thoughts = read(KEY_THOUGHTS, []);
-    if (mode === 'purge') {
-      thoughts = thoughts.filter(t => t.user_id !== user.id);
-    } else {
-      thoughts = thoughts.map(t => t.user_id === user.id ? { ...t, user_id: 'anonymous' } : t);
-    }
-    write(KEY_USERS, users);
-    write(KEY_THOUGHTS, thoughts);
-    signOut();
-    return mode;
-  }
+const today = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); // Asia/Seoul
 
-  // ---- 생각(게시글) ----
-  function listThoughts(userId) {
-    return read(KEY_THOUGHTS, []).filter(t => t.user_id === userId && !t.deleted_at)
-      .sort((a, b) => b.written_on.localeCompare(a.written_on) || b.created_at.localeCompare(a.created_at));
-  }
-  function addThought(userId, content, writtenOn) {
-    const text = (content || '').trim();
-    if (!text) throw new Error('내용을 입력해 주세요.');
-    if (text.length > 2000) throw new Error('2,000자 이하로 입력해 주세요.');
-    const thoughts = read(KEY_THOUGHTS, []);
-    const t = { id: uid(), user_id: userId, content: text, written_on: writtenOn,
-      created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null };
-    thoughts.push(t);
-    write(KEY_THOUGHTS, thoughts);
-    return t;
-  }
-  function updateThought(id, content) {
-    const thoughts = read(KEY_THOUGHTS, []);
-    const t = thoughts.find(x => x.id === id);
-    if (!t) throw new Error('글을 찾을 수 없습니다.');
-    t.content = content.trim();
-    t.updated_at = new Date().toISOString();
-    write(KEY_THOUGHTS, thoughts);
-    return t;
-  }
-  function deleteThought(id) {
-    const thoughts = read(KEY_THOUGHTS, []);
-    const t = thoughts.find(x => x.id === id);
-    if (t) t.deleted_at = new Date().toISOString();
-    write(KEY_THOUGHTS, thoughts);
-  }
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
-  // ---- 행성 (기간별 집계) ----
-  // period_key: 일 '2026-12-13', 월 '2026-12', 년 '2026'
-  function periodKeys(writtenOn) {
-    return [
-      { type: 'year', key: writtenOn.slice(0, 4) },
-      { type: 'month', key: writtenOn.slice(0, 7) },
-      { type: 'day', key: writtenOn },
-    ];
-  }
-  // 행성 크기: 글 수에 대한 로그 스케일 (0.6 ~ 2.4)
-  function planetSize(count) {
-    return Math.min(2.4, 0.6 + Math.log2(1 + count) * 0.45);
-  }
-  function buildPlanets(userId) {
-    const map = new Map();
-    for (const t of listThoughts(userId)) {
-      for (const p of periodKeys(t.written_on)) {
-        const id = p.type + ':' + p.key;
-        if (!map.has(id)) map.set(id, { id, type: p.type, key: p.key, thoughts: [], chars: 0 });
-        const planet = map.get(id);
-        planet.thoughts.push(t);
-        planet.chars += t.content.length;
-      }
-    }
-    return [...map.values()].map(p => ({ ...p, count: p.thoughts.length, size: planetSize(p.thoughts.length) }));
-  }
-  const today = () => {
-    const d = new Date(Date.now() + 9 * 3600 * 1000); // Asia/Seoul
-    return d.toISOString().slice(0, 10);
-  };
+// ---- 인증 ----
+async function signUp(email, password, nickname) {
+  const { data, error } = await sb.auth.signUp({ email, password });
+  if (error) throw new Error(error.message);
+  if (!data.session) throw new Error('이메일 인증이 켜져 있습니다. Supabase Auth 설정에서 Confirm email 을 끄거나 메일 인증을 완료해 주세요.');
+  const user = data.user;
+  const { error: pe } = await sb.from('users').insert({ id: user.id, nickname });
+  if (pe) throw new Error(pe.message);
+  return user;
+}
+async function signIn(email, password) {
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw new Error('이메일 또는 비밀번호가 올바르지 않습니다.');
+  return data.user;
+}
+async function signOut() { await sb.auth.signOut(); }
+async function currentUser() {
+  const { data } = await sb.auth.getSession();
+  const u = data.session?.user;
+  if (!u) return null;
+  const { data: prof } = await sb.from('users').select('nickname').eq('id', u.id).maybeSingle();
+  return { id: u.id, email: u.email, nickname: prof?.nickname || u.email.split('@')[0] };
+}
 
-  global.TP = {
-    signUp, signIn, signOut, currentUser, deleteAccount,
-    listThoughts, addThought, updateThought, deleteThought,
-    buildPlanets, planetSize, periodKeys, today,
-  };
-})(window);
+// mode: 'purge' 데이터 완전 삭제 | 'retain' 글 보관(닉네임 익명화, 탈퇴 기록)
+// 주의: auth 계정 자체 삭제는 서버(Edge Function, service role)가 필요해 여기서는 로그아웃까지 처리합니다.
+async function deleteAccount(mode) {
+  const u = await currentUser();
+  if (!u) throw new Error('로그인이 필요합니다.');
+  if (mode === 'purge') {
+    const { error } = await sb.from('users').delete().eq('id', u.id); // thoughts/planets 는 CASCADE 로 삭제
+    if (error) throw new Error(error.message);
+  } else {
+    await sb.from('users').update({ nickname: '탈퇴한 사용자' }).eq('id', u.id);
+    await sb.from('account_deletions').insert({ user_hash: await sha256(u.id), mode });
+  }
+  await signOut();
+  return mode;
+}
+
+// ---- 생각(게시글) ----
+async function listThoughts() {
+  const { data, error } = await sb.from('thoughts').select('*').is('deleted_at', null)
+    .order('written_on', { ascending: false }).order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return data;
+}
+async function addThought(content, writtenOn) {
+  const text = (content || '').trim();
+  if (!text) throw new Error('내용을 입력해 주세요.');
+  if (text.length > 2000) throw new Error('2,000자 이하로 입력해 주세요.');
+  const u = await currentUser();
+  const { data, error } = await sb.from('thoughts')
+    .insert({ user_id: u.id, content: text, written_on: writtenOn }).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+async function updateThought(id, content) {
+  const { error } = await sb.from('thoughts')
+    .update({ content: content.trim(), updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+async function deleteThought(id) {
+  const { error } = await sb.from('thoughts').update({ deleted_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+// ---- 행성 ----
+// DB 트리거가 생각 저장 시 planets / planet_thoughts 를 만들어 두므로, 여기서는 조회만 합니다.
+async function buildPlanets() {
+  const { data, error } = await sb.from('planets')
+    .select('id, period_type, period_key, thought_count, planet_thoughts(thoughts(id, content, written_on, deleted_at))');
+  if (error) throw new Error(error.message);
+  return data.map(p => {
+    const thoughts = p.planet_thoughts.map(pt => pt.thoughts).filter(t => t && !t.deleted_at)
+      .sort((a, b) => b.written_on.localeCompare(a.written_on));
+    return {
+      id: p.id, type: p.period_type, key: p.period_key,
+      thoughts, count: thoughts.length, size: planetSize(thoughts.length),
+    };
+  }).filter(p => p.count > 0);
+}
+// 행성 크기: 글 수에 대한 로그 스케일 (0.6 ~ 2.4)
+function planetSize(count) {
+  return Math.min(2.4, 0.6 + Math.log2(1 + count) * 0.45);
+}
+
+window.TP = {
+  signUp, signIn, signOut, currentUser, deleteAccount,
+  listThoughts, addThought, updateThought, deleteThought,
+  buildPlanets, planetSize, today,
+};
