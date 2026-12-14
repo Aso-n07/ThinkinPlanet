@@ -16,16 +16,14 @@
 <body class="app">
 <div class="app-shell">
 
-  <!-- 좌측 고정 사이드바 (모바일에서는 슬라이드 메뉴) -->
   <aside id="drawer" class="sidebar">
     <a class="brand" href="index.html">ThinkinPlanet</a>
 
     <div class="nav-section">
       <div class="nav-label">워크스페이스</div>
       <nav class="side-nav">
-        <!-- 메뉴 추가: 버튼 하나와 아래 뷰(section)를 같은 방식으로 늘리면 됩니다 -->
-        <button id="tab-board" class="nav-item active" data-view="board" onclick="go('board')">게시판 · 내 생각</button>
-        <button id="tab-planet" class="nav-item" data-view="planet" onclick="go('planet')">3D 행성</button>
+        <button id="tab-board" class="nav-item active" data-view="board" onclick="go('board')">행성에 글 보내기</button>
+        <button id="tab-planet" class="nav-item" data-view="planet" onclick="go('planet')">나의 행성들</button>
       </nav>
     </div>
 
@@ -44,13 +42,12 @@
   </aside>
   <div id="overlay" class="overlay hidden"></div>
 
-  <!-- 우측 메인 콘텐츠 -->
   <div class="content">
     <header class="content-head">
       <button id="hamburger" class="hamburger" aria-label="메뉴">☰</button>
       <div>
         <div class="crumb">ThinkinPlanet / 워크스페이스</div>
-        <h1 id="page-title" class="page-title">게시판 · 내 생각</h1>
+        <h1 id="page-title" class="page-title">행성에 글 보내기</h1>
       </div>
     </header>
 
@@ -97,9 +94,8 @@
 <script src="js/common.js"></script>
 <script type="module" src="js/board.js"></script>
 <script>
-  // 모바일 사이드바 닫기 + 페이지 제목 갱신
   function closeSidebar() { document.getElementById('drawer').classList.remove('open'); document.getElementById('overlay').classList.add('hidden'); }
-  const TITLES = { board: '게시판 · 내 생각', planet: '3D 행성' };
+  const TITLES = { board: '행성에 글 보내기', planet: '나의 행성들' };
   function go(v) {
     document.getElementById('page-title').textContent = TITLES[v] || '';
     document.querySelectorAll('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v));
