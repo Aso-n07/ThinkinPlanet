@@ -1,15 +1,14 @@
-// 행성에 글 보내기 + 나의 행성들 / 남의 행성들 뷰 (Supabase 기반)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildThoughtGraph } from './graph.js';
 
 const $ = (s) => document.querySelector(s);
+const badge = (color) => `<span class="color-badge"><i style="background:${color}"></i>${color}</span>`;
 const user = await TP.currentUser();
 if (!user) location.href = 'index.html';
 
-// ---------- 행성에 글 보내기 ----------
 $('#date').value = TP.today();
 
-// 행성 색 선택: 추천 우주 팔레트 스와치 + 직접 고르는 컬러 피커
 let selColor = TP.PALETTE[0];
 function renderSwatches() {
   const box = $('#swatches');
@@ -29,10 +28,6 @@ function renderSwatches() {
 }
 $('#color-pick').addEventListener('input', (e) => { selColor = e.target.value; renderSwatches(); });
 renderSwatches();
-
-function badge(color) {
-  return `<span class="color-badge"><i style="background:${color}"></i>${color}</span>`;
-}
 
 async function renderList() {
   const items = await TP.listThoughts();
@@ -66,7 +61,6 @@ $('#save').addEventListener('click', async () => {
   } catch (e) { $('#form-error').textContent = e.message; }
 });
 
-// ---------- 3D 행성 (나의 행성들 / 남의 행성들) ----------
 let scene, camera, renderer, controls, group, currentType = 'day';
 let viewMode = 'mine';
 let ownerFilter = null;
@@ -76,7 +70,6 @@ const planetMeshes = [];
 const TILT = Math.PI / 2.6;
 let dayExtent = 0;
 
-// 행성 위 라벨: 텍스트(스프라이트). 남의 행성은 "닉네임 MM-DD"
 function dateLabel(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 64;
@@ -93,7 +86,6 @@ function dateLabel(text) {
   return sp;
 }
 
-// 화면 비율(가로/세로)에 맞춰 전체 배치가 한 덩어리로 보이도록 카메라 거리 계산
 function fitDayCamera() {
   if (!dayExtent || !camera) return;
   const vfov = THREE.MathUtils.degToRad(camera.fov);
@@ -139,7 +131,7 @@ function initScene() {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    if (currentType === 'day') fitDayCamera();
+    fitDayCamera();
   });
   (function loop() {
     requestAnimationFrame(loop);
@@ -149,7 +141,6 @@ function initScene() {
   })();
 }
 
-// 색 구역 텍스처: 색끼리 섞지 않고 경계가 또렷한 구역으로 나눔. 구역 너비 = 색별 생각 수 비율
 function stripeTexture(colorCounts, w = 1024, h = 512) {
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
@@ -168,7 +159,6 @@ function stripeTexture(colorCounts, w = 1024, h = 512) {
   return tex;
 }
 
-// 행성 한 개 만들기: 표면은 색 구역, 색이 2개 이상이면 색별 고리 호(arc)를 함께 둠
 function makePlanet(p, x, y, z) {
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(p.size, 48, 48),
@@ -226,13 +216,24 @@ async function buildPlanetsView(type) {
     });
     dayExtent = c * Math.sqrt(Math.max(planets.length - 1, 0)) + 1.6 * maxSize + 1;
     fitDayCamera();
-  } else planets.forEach((p, i) => {
-    const angle = i * 0.9;
-    const r = 2 + i * 1.3;
-    const mesh = makePlanet(p, Math.cos(angle) * r, Math.sin(i * 0.5) * 1.2, Math.sin(angle) * r);
-    group.add(mesh);
-    planetMeshes.push(mesh);
-  });
+  } else {
+    const big = planets.map(p => ({ ...p, size: Math.min(3.6, p.size * 1.5) }));
+    const maxSize = Math.max(0.9, ...big.map(p => p.size));
+    const c = 2 * 1.6 * maxSize + 2.0;
+    big.forEach((p, i) => {
+      const r = c * Math.sqrt(i);
+      const a = i * 2.39996323;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const mesh = makePlanet(p, x, 0, z);
+      group.add(mesh);
+      planetMeshes.push(mesh);
+      const label = dateLabel(p.owner ? `${p.owner} ${p.key}` : p.key);
+      label.position.set(x, p.size * 1.9 + 0.6, z);
+      group.add(label);
+    });
+    dayExtent = c * Math.sqrt(Math.max(big.length - 1, 0)) + 1.6 * maxSize + 1;
+    fitDayCamera();
+  }
   if (!planets.length) {
     const msg = document.createElement('div');
     msg.id = 'empty-msg';
@@ -256,53 +257,6 @@ function onClick(e) {
   if (obj) openPlanetModal(obj.userData);
 }
 
-// 연결 규칙: 같은 날짜(written_on)에 쓴 생각끼리 선으로 잇는다 (추천 기준)
-function graphEdges(thoughts) {
-  const edges = [];
-  for (let i = 0; i < thoughts.length; i++)
-    for (let j = i + 1; j < thoughts.length; j++)
-      if (thoughts[i].written_on === thoughts[j].written_on) edges.push([i, j]);
-  return edges;
-}
-
-// 상세 창 안의 그물 그래프 (SVG). 노드 색은 생각 색 그대로, 색을 섞지 않음
-function buildThoughtGraph(thoughts) {
-  const W = 420, H = 420, cx = W / 2, cy = H / 2, R = 150;
-  const n = thoughts.length;
-  const pos = thoughts.map((_, i) => {
-    const a = (i / Math.max(n, 1)) * Math.PI * 2 - Math.PI / 2;
-    return [cx + Math.cos(a) * R, cy + Math.sin(a) * R];
-  });
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('class', 'thought-graph');
-  for (const [i, j] of graphEdges(thoughts)) {
-    const l = document.createElementNS(NS, 'line');
-    l.setAttribute('x1', pos[i][0]); l.setAttribute('y1', pos[i][1]);
-    l.setAttribute('x2', pos[j][0]); l.setAttribute('y2', pos[j][1]);
-    l.setAttribute('stroke', 'rgba(226,226,233,0.35)'); l.setAttribute('stroke-width', '1.5');
-    svg.appendChild(l);
-  }
-  thoughts.forEach((t, i) => {
-    const g = document.createElementNS(NS, 'g');
-    g.setAttribute('class', 'tg-node');
-    const c = document.createElementNS(NS, 'circle');
-    c.setAttribute('cx', pos[i][0]); c.setAttribute('cy', pos[i][1]); c.setAttribute('r', 11);
-    c.setAttribute('fill', t.color); c.setAttribute('stroke', '#05060f'); c.setAttribute('stroke-width', '2');
-    const title = document.createElementNS(NS, 'title');
-    title.textContent = `${t.written_on} · ${t.content.slice(0, 60)}`;
-    g.appendChild(title); g.appendChild(c);
-    const tx = document.createElementNS(NS, 'text');
-    tx.setAttribute('x', pos[i][0]); tx.setAttribute('y', pos[i][1] + 26);
-    tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('fill', '#9aa3c7'); tx.setAttribute('font-size', '11');
-    tx.textContent = t.written_on.slice(5);
-    g.appendChild(tx);
-    svg.appendChild(g);
-  });
-  return svg;
-}
-
 function openPlanetModal(p) {
   const label = { day: '일', month: '월', year: '년' }[p.type];
   $('#modal-title').textContent = `${p.owner ? p.owner + ' 의 ' : ''}${p.key} 의 행성 (${label}) · 생각 ${p.count}개`;
@@ -317,12 +271,23 @@ function openPlanetModal(p) {
   graphTitle.textContent = '같은 날 쓴 생각끼리 선으로 연결됩니다.';
   body.appendChild(graphTitle);
   body.appendChild(buildThoughtGraph(p.thoughts));
+  const byDay = new Map();
   for (const t of p.thoughts) {
-    const d = document.createElement('div');
-    d.className = 'thought';
-    d.innerHTML = `<div class="meta">${badge(t.color)} ${t.written_on}</div><div class="b"></div>`;
-    d.querySelector('.b').textContent = t.content;
-    body.appendChild(d);
+    if (!byDay.has(t.written_on)) byDay.set(t.written_on, []);
+    byDay.get(t.written_on).push(t);
+  }
+  for (const [day, items] of [...byDay].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const h = document.createElement('h4');
+    h.className = 'day-group';
+    h.textContent = `${day} · ${items.length}개`;
+    body.appendChild(h);
+    for (const t of items) {
+      const d = document.createElement('div');
+      d.className = 'thought';
+      d.innerHTML = `<div class="meta">${badge(t.color)} ${t.written_on}</div><div class="b"></div>`;
+      d.querySelector('.b').textContent = t.content;
+      body.appendChild(d);
+    }
   }
   $('#modal').classList.remove('hidden');
 }
