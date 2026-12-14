@@ -68,13 +68,13 @@ $('#save').addEventListener('click', async () => {
 
 // ---------- 3D 행성 (나의 행성들 / 남의 행성들) ----------
 let scene, camera, renderer, controls, group, currentType = 'day';
-let viewMode = 'mine'; // 'mine' = 나의 행성들, 'others' = 남의 행성들 (공개된 글만)
-let ownerFilter = null; // 남의 행성들에서 특정 회원을 골랐을 때 그 회원 id
+let viewMode = 'mine';
+let ownerFilter = null;
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const planetMeshes = [];
 const TILT = Math.PI / 2.6;
-let dayExtent = 0; // 오늘의 행성 배치의 반지름(카메라 맞춤용)
+let dayExtent = 0;
 
 // 행성 위 라벨: 텍스트(스프라이트). 남의 행성은 "닉네임 MM-DD"
 function dateLabel(text) {
@@ -99,7 +99,7 @@ function fitDayCamera() {
   const vfov = THREE.MathUtils.degToRad(camera.fov);
   const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
   const d = (dayExtent * 1.3) / Math.tan(Math.min(vfov, hfov) / 2);
-  camera.position.set(0, d * 0.8, d * 0.6); // 위에서 비스듬히 내려다봄 → 날짜 나선이 잘 보임
+  camera.position.set(0, d * 0.8, d * 0.6);
   controls.target.set(0, 0, 0);
   controls.maxDistance = Math.max(40, d * 1.6);
   camera.lookAt(0, 0, 0);
@@ -159,7 +159,7 @@ function stripeTexture(colorCounts, w = 1024, h = 512) {
   for (const { color, count } of colorCounts) {
     const cw = (count / total) * w;
     ctx.fillStyle = color;
-    ctx.fillRect(x, 0, cw + 1, h); // +1 은 틈 방지
+    ctx.fillRect(x, 0, cw + 1, h);
     x += cw;
   }
   if (!colorCounts.length) { ctx.fillStyle = '#555'; ctx.fillRect(0, 0, w, h); }
@@ -168,7 +168,7 @@ function stripeTexture(colorCounts, w = 1024, h = 512) {
   return tex;
 }
 
-// 행성 한 개 만들기: 표면은 색 구역(선명한 경계), 색이 2개 이상이면 색별 고리 호(arc)를 함께 둠
+// 행성 한 개 만들기: 표면은 색 구역, 색이 2개 이상이면 색별 고리 호(arc)를 함께 둠
 function makePlanet(p, x, y, z) {
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(p.size, 48, 48),
@@ -209,15 +209,13 @@ async function buildPlanetsView(type) {
   const source = viewMode === 'others' ? TP.buildOthersPlanets : TP.buildPlanets;
   let planets = (await source()).filter(p => p.type === type);
   if (viewMode === 'others' && ownerFilter) planets = planets.filter(p => p.ownerId === ownerFilter);
-  planets = planets.sort((a, b) => a.key.localeCompare(b.key) || (a.owner || '').localeCompare(b.owner || '')); // 날짜 오름차순
+  planets = planets.sort((a, b) => a.key.localeCompare(b.key) || (a.owner || '').localeCompare(b.owner || ''));
   if (type === 'day') {
-    // 오늘의 행성: 날짜 순서대로 황금각 나선에 놓음 → 가까운 날짜끼리 이어져 보이고 겹치지 않음
-    // 간격 c = 행성 지름(고리 포함) x 2 + 여백. 인접한 행성 사이 거리가 항상 c 이상
     const maxSize = Math.max(0.6, ...planets.map(p => p.size));
     const c = 2 * 1.6 * maxSize + 1.0;
     planets.forEach((p, i) => {
       const r = c * Math.sqrt(i);
-      const a = i * 2.39996323; // 황금각
+      const a = i * 2.39996323;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const mesh = makePlanet(p, x, 0, z);
       group.add(mesh);
@@ -253,10 +251,56 @@ function onClick(e) {
   raycaster.setFromCamera(pointer, camera);
   const hit = raycaster.intersectObjects(planetMeshes, true)[0];
   if (!hit) return;
-  // 고리 호를 눌러도 행성 데이터를 찾도록 부모로 올라감
   let obj = hit.object;
   while (obj && !obj.userData.key) obj = obj.parent;
   if (obj) openPlanetModal(obj.userData);
+}
+
+// 연결 규칙: 같은 날짜(written_on)에 쓴 생각끼리 선으로 잇는다 (추천 기준)
+function graphEdges(thoughts) {
+  const edges = [];
+  for (let i = 0; i < thoughts.length; i++)
+    for (let j = i + 1; j < thoughts.length; j++)
+      if (thoughts[i].written_on === thoughts[j].written_on) edges.push([i, j]);
+  return edges;
+}
+
+// 상세 창 안의 그물 그래프 (SVG). 노드 색은 생각 색 그대로, 색을 섞지 않음
+function buildThoughtGraph(thoughts) {
+  const W = 420, H = 420, cx = W / 2, cy = H / 2, R = 150;
+  const n = thoughts.length;
+  const pos = thoughts.map((_, i) => {
+    const a = (i / Math.max(n, 1)) * Math.PI * 2 - Math.PI / 2;
+    return [cx + Math.cos(a) * R, cy + Math.sin(a) * R];
+  });
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('class', 'thought-graph');
+  for (const [i, j] of graphEdges(thoughts)) {
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', pos[i][0]); l.setAttribute('y1', pos[i][1]);
+    l.setAttribute('x2', pos[j][0]); l.setAttribute('y2', pos[j][1]);
+    l.setAttribute('stroke', 'rgba(226,226,233,0.35)'); l.setAttribute('stroke-width', '1.5');
+    svg.appendChild(l);
+  }
+  thoughts.forEach((t, i) => {
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'tg-node');
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', pos[i][0]); c.setAttribute('cy', pos[i][1]); c.setAttribute('r', 11);
+    c.setAttribute('fill', t.color); c.setAttribute('stroke', '#05060f'); c.setAttribute('stroke-width', '2');
+    const title = document.createElementNS(NS, 'title');
+    title.textContent = `${t.written_on} · ${t.content.slice(0, 60)}`;
+    g.appendChild(title); g.appendChild(c);
+    const tx = document.createElementNS(NS, 'text');
+    tx.setAttribute('x', pos[i][0]); tx.setAttribute('y', pos[i][1] + 26);
+    tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('fill', '#9aa3c7'); tx.setAttribute('font-size', '11');
+    tx.textContent = t.written_on.slice(5);
+    g.appendChild(tx);
+    svg.appendChild(g);
+  });
+  return svg;
 }
 
 function openPlanetModal(p) {
@@ -268,6 +312,11 @@ function openPlanetModal(p) {
   summary.className = 'color-summary';
   summary.innerHTML = p.colorCounts.map(c => `${badge(c.color)} <span class="cnt">${c.count}</span>`).join(' ');
   body.appendChild(summary);
+  const graphTitle = document.createElement('p');
+  graphTitle.className = 'graph-hint';
+  graphTitle.textContent = '같은 날 쓴 생각끼리 선으로 연결됩니다.';
+  body.appendChild(graphTitle);
+  body.appendChild(buildThoughtGraph(p.thoughts));
   for (const t of p.thoughts) {
     const d = document.createElement('div');
     d.className = 'thought';
@@ -278,7 +327,6 @@ function openPlanetModal(p) {
   $('#modal').classList.remove('hidden');
 }
 
-// 남의 행성들 첫 화면: 가입한 회원 목록 (최신 가입순)
 async function renderMembers() {
   const box = $('#members');
   box.innerHTML = '<p style="color:#9aa3c7">불러오는 중...</p>';
@@ -296,7 +344,6 @@ async function renderMembers() {
   if (!list.length) box.innerHTML = '<p style="color:#9aa3c7">아직 가입한 회원이 없습니다.</p>';
 }
 
-// 회원 한 명의 공개 행성을 3D로 보기
 async function openMember(m) {
   ownerFilter = m.id;
   $('#view-members').classList.add('hidden');
