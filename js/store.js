@@ -155,6 +155,18 @@ async function buildPlanets() {
   return planets;
 }
 
+// 회원 목록: 가입한 모든 사람 (닉네임, 가입일, 공개 글 수). 내 계정은 isMe 로 표시
+async function listMembers() {
+  const me = await currentUser();
+  const { data: us, error } = await sb.from('users').select('id, nickname, created_at').order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  const { data: pub, error: e2 } = await sb.from('thoughts').select('user_id').eq('is_public', true).is('deleted_at', null);
+  if (e2) throw new Error(e2.message);
+  const cnt = new Map();
+  for (const r of pub) cnt.set(r.user_id, (cnt.get(r.user_id) || 0) + 1);
+  return us.map(u => ({ id: u.id, nickname: u.nickname, joined: u.created_at, publicCount: cnt.get(u.id) || 0, isMe: !!me && me.id === u.id }));
+}
+
 // 남의 행성들: 다른 사람이 공개한 글만 사용자별·기간별로 묶어 행성을 만듭니다 (작성자 닉네임 포함)
 async function buildOthersPlanets() {
   const me = await currentUser();
@@ -177,6 +189,7 @@ async function buildOthersPlanets() {
       for (const key of keys) {
         const p = makePlanet(type, key, mine.filter(t => keyOf(type, t.written_on) === key), `${uid}:${type}:${key}`);
         p.owner = nick.get(uid) || '익명';
+        p.ownerId = uid;
         planets.push(p);
       }
     }
@@ -242,5 +255,5 @@ function planetSize(count) {
 window.TP = {
   signUp, signIn, signOut, currentUser, deleteAccount,
   listThoughts, addThought, updateThought, deleteThought, setThoughtPublic,
-  buildPlanets, buildOthersPlanets, planetSize, today, PALETTE, countColors,
+  buildPlanets, buildOthersPlanets, listMembers, planetSize, today, PALETTE, countColors,
 };
