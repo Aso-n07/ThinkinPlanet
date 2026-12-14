@@ -9,13 +9,38 @@ if (!user) location.href = 'index.html';
 // ---------- 행성에 글 보내기 ----------
 $('#date').value = TP.today();
 
+// 행성 색 선택: 추천 우주 팔레트 스와치 + 직접 고르는 컬러 피커
+let selColor = TP.PALETTE[0];
+function renderSwatches() {
+  const box = $('#swatches');
+  box.innerHTML = '';
+  for (const c of TP.PALETTE) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch' + (c === selColor ? ' on' : '');
+    b.style.background = c;
+    b.title = c;
+    b.setAttribute('aria-label', `행성 색 ${c}`);
+    b.onclick = () => { selColor = c; renderSwatches(); };
+    box.appendChild(b);
+  }
+  $('#color-pick').value = selColor;
+  $('#color-hex').textContent = selColor;
+}
+$('#color-pick').addEventListener('input', (e) => { selColor = e.target.value; renderSwatches(); });
+renderSwatches();
+
+function badge(color) {
+  return `<span class="color-badge"><i style="background:${color}"></i>${color}</span>`;
+}
+
 async function renderList() {
   const items = await TP.listThoughts();
   $('#list').innerHTML = items.length ? '' : '<p style="color:#9aa3c7">아직 보낸 생각이 없습니다.</p>';
   for (const t of items) {
     const el = document.createElement('div');
     el.className = 'thought';
-    el.innerHTML = `<div class="meta"><span class="dot-color" style="background:${t.color}"></span>${t.written_on} · ${t.content.length}자</div>
+    el.innerHTML = `<div class="meta">${badge(t.color)} ${t.written_on} · ${t.content.length}자</div>
       <div class="body"></div>
       <div class="actions"><button data-act="edit">수정</button><button data-act="del" class="danger">삭제</button></div>`;
     el.querySelector('.body').textContent = t.content;
@@ -32,7 +57,7 @@ async function renderList() {
 
 $('#save').addEventListener('click', async () => {
   try {
-    await TP.addThought($('#content').value, $('#date').value);
+    await TP.addThought($('#content').value, $('#date').value, selColor);
     $('#content').value = '';
     $('#form-error').textContent = '';
     renderList();
@@ -44,6 +69,7 @@ let scene, camera, renderer, controls, group, currentType = 'day';
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const planetMeshes = [];
+const TILT = Math.PI / 2.6;
 
 function initScene() {
   scene = new THREE.Scene();
@@ -87,26 +113,52 @@ function initScene() {
   })();
 }
 
-// 행성 표면: 생각 색을 경계가 또렷한 구역으로 나눠 그립니다 (색을 섞지 않음)
-// 구역 너비 = 그 색 생각의 수 / 전체 생각의 수
-function planetTexture(thoughts) {
+// 색 구역 텍스처: 색끼리 섞지 않고 경계가 또렷한 구역으로 나눔. 구역 너비 = 색별 생각 수 비율
+function stripeTexture(colorCounts, w = 1024, h = 512) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024; canvas.height = 512;
+  canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d');
-  const counts = new Map();
-  for (const t of thoughts) counts.set(t.color, (counts.get(t.color) || 0) + 1);
-  const total = thoughts.length || 1;
+  const total = colorCounts.reduce((s, c) => s + c.count, 0) || 1;
   let x = 0;
-  for (const [color, n] of counts) {
-    const w = (n / total) * canvas.width;
+  for (const { color, count } of colorCounts) {
+    const cw = (count / total) * w;
     ctx.fillStyle = color;
-    ctx.fillRect(x, 0, w + 1, canvas.height); // +1 은 틈 방지
-    x += w;
+    ctx.fillRect(x, 0, cw + 1, h); // +1 은 틈 방지
+    x += cw;
   }
-  if (!counts.size) { ctx.fillStyle = '#555'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  if (!colorCounts.length) { ctx.fillStyle = '#555'; ctx.fillRect(0, 0, w, h); }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// 행성 한 개 만들기: 표면은 색 구역(선명한 경계), 색이 2개 이상이면 색별 고리 호(arc)를 함께 둠
+function makePlanet(p, x, y, z) {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(p.size, 48, 48),
+    new THREE.MeshStandardMaterial({
+      map: stripeTexture(p.colorCounts),
+      roughness: 0.55, metalness: 0.05,
+    }));
+  mesh.position.set(x, y, z);
+  mesh.userData = p;
+
+  if (p.colorCounts.length >= 2) {
+    const ring = new THREE.Group();
+    ring.rotation.x = TILT;
+    const total = p.colorCounts.reduce((s, c) => s + c.count, 0);
+    let a = 0;
+    for (const { color, count } of p.colorCounts) {
+      const len = (count / total) * Math.PI * 2;
+      const arc = new THREE.Mesh(
+        new THREE.RingGeometry(p.size * 1.35, p.size * 1.6, 96, 1, a, len),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+      ring.add(arc);
+      a += len;
+    }
+    mesh.add(ring);
+  }
+  return mesh;
 }
 
 async function buildPlanetsView(type) {
@@ -121,11 +173,7 @@ async function buildPlanetsView(type) {
   planets.forEach((p, i) => {
     const angle = i * 0.9;
     const r = 2 + i * 1.3;
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(p.size, 48, 48),
-      new THREE.MeshStandardMaterial({ map: planetTexture(p.thoughts), roughness: 0.6, metalness: 0.1 }));
-    mesh.position.set(Math.cos(angle) * r, Math.sin(i * 0.5) * 1.2, Math.sin(angle) * r);
-    mesh.userData = p;
+    const mesh = makePlanet(p, Math.cos(angle) * r, Math.sin(i * 0.5) * 1.2, Math.sin(angle) * r);
     group.add(mesh);
     planetMeshes.push(mesh);
   });
@@ -143,8 +191,12 @@ function onClick(e) {
   pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(planetMeshes)[0];
-  if (hit) openPlanetModal(hit.object.userData);
+  const hit = raycaster.intersectObjects(planetMeshes, true)[0];
+  if (!hit) return;
+  // 고리 호를 눌러도 행성 데이터를 찾도록 부모로 올라감
+  let obj = hit.object;
+  while (obj && !obj.userData.key) obj = obj.parent;
+  if (obj) openPlanetModal(obj.userData);
 }
 
 function openPlanetModal(p) {
@@ -152,10 +204,14 @@ function openPlanetModal(p) {
   $('#modal-title').textContent = `${p.key} 의 행성 (${label}) · 생각 ${p.count}개`;
   const body = $('#modal-body');
   body.innerHTML = '';
+  const summary = document.createElement('div');
+  summary.className = 'color-summary';
+  summary.innerHTML = p.colorCounts.map(c => `${badge(c.color)} <span class="cnt">${c.count}</span>`).join(' ');
+  body.appendChild(summary);
   for (const t of p.thoughts) {
     const d = document.createElement('div');
     d.className = 'thought';
-    d.innerHTML = `<div class="meta"><span class="dot-color" style="background:${t.color}"></span>${t.written_on}</div><div class="b"></div>`;
+    d.innerHTML = `<div class="meta">${badge(t.color)} ${t.written_on}</div><div class="b"></div>`;
     d.querySelector('.b').textContent = t.content;
     body.appendChild(d);
   }
