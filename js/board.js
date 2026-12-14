@@ -70,11 +70,42 @@ const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const planetMeshes = [];
 const TILT = Math.PI / 2.6;
+let dayExtent = 0; // 오늘의 행성 배치의 반지름(카메라 맞춤용)
+
+// 날짜 라벨: 행성 위에 작은 텍스트(스프라이트)로 MM-DD 를 표시
+function dateLabel(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.font = '28px Source Code Pro, monospace';
+  ctx.fillStyle = '#E2E2E9';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text.slice(5), 128, 32); // 연도는 월/년 탭에서 확인
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(1.8, 0.45, 1);
+  return sp;
+}
+
+// 화면 비율(가로/세로)에 맞춰 전체 배치가 한 덩어리로 보이도록 카메라 거리 계산
+function fitDayCamera() {
+  if (!dayExtent || !camera) return;
+  const vfov = THREE.MathUtils.degToRad(camera.fov);
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  const d = (dayExtent * 1.3) / Math.tan(Math.min(vfov, hfov) / 2);
+  camera.position.set(0, d * 0.8, d * 0.6); // 위에서 비스듬히 내려다봄 → 날짜 나선이 잘 보임
+  controls.target.set(0, 0, 0);
+  controls.maxDistance = Math.max(40, d * 1.6);
+  camera.lookAt(0, 0, 0);
+  controls.update();
+}
 
 function initScene() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05060f);
-  camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 200);
+  camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 400);
   camera.position.set(0, 3, 16);
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(devicePixelRatio);
@@ -104,6 +135,7 @@ function initScene() {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    if (currentType === 'day') fitDayCamera();
   });
   (function loop() {
     requestAnimationFrame(loop);
@@ -166,25 +198,30 @@ async function buildPlanetsView(type) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.type === type));
   while (group.children.length) group.remove(group.children[0]);
   planetMeshes.length = 0;
+  dayExtent = 0;
+  controls.maxDistance = 40;
   document.getElementById('empty-msg')?.remove();
 
   const planets = (await TP.buildPlanets()).filter(p => p.type === type)
-    .sort((a, b) => a.key.localeCompare(b.key));
+    .sort((a, b) => a.key.localeCompare(b.key)); // 날짜(키) 오름차순
   if (type === 'day') {
-    // 오늘의 행성: 날짜마다 같은 고리(원) 위에 간격을 두고 배치 → 서로 겹치지 않음
-    const N = planets.length;
+    // 오늘의 행성: 날짜 순서대로 황금각 나선에 놓음 → 가까운 날짜끼리 이어져 보이고 겹치지 않음
+    // 간격 c = 행성 지름(고리 포함) x 2 + 여백. 인접한 행성 사이 거리가 항상 c 이상
     const maxSize = Math.max(0.6, ...planets.map(p => p.size));
-    const spacing = 2 * maxSize * 1.6 + 0.8;          // 행성 지름(고리 포함) x 2 + 여백
-    const R = N <= 1 ? 0 : spacing / (2 * Math.sin(Math.PI / N)); // 인접한 두 행성의 거리가 spacing 이 되도록
+    const c = 2 * 1.6 * maxSize + 1.0;
     planets.forEach((p, i) => {
-      const a = (i / Math.max(N, 1)) * Math.PI * 2;
-      const mesh = makePlanet(p, Math.cos(a) * R, 0, Math.sin(a) * R);
+      const r = c * Math.sqrt(i);
+      const a = i * 2.39996323; // 황금각
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const mesh = makePlanet(p, x, 0, z);
       group.add(mesh);
       planetMeshes.push(mesh);
+      const label = dateLabel(p.key);
+      label.position.set(x, p.size * 1.9 + 0.5, z);
+      group.add(label);
     });
-    camera.position.set(0, R * 0.8 + 4, R * 2.2 + 12); // 전체가 화면에 들어오도록 거리 조정
-    controls.target.set(0, 0, 0);
-    controls.maxDistance = Math.max(40, R * 3 + 12);
+    dayExtent = c * Math.sqrt(Math.max(planets.length - 1, 0)) + 1.6 * maxSize + 1;
+    fitDayCamera();
   } else planets.forEach((p, i) => {
     const angle = i * 0.9;
     const r = 2 + i * 1.3;
@@ -196,7 +233,7 @@ async function buildPlanetsView(type) {
     const msg = document.createElement('div');
     msg.id = 'empty-msg';
     msg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:#9aa3c7';
-    msg.textContent = '아직 이 기간의 행성이 없습니다. "행성에 글 보내기"에서 생각을 보내 보세요.';
+    msg.textContent = '아직 이 기간의 행성이 없습니다. 행성에 글 보내기 탭에서 생각을 보내 보세요.';
     $('#scene').appendChild(msg);
   }
 }
