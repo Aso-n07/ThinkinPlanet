@@ -77,40 +77,94 @@ async function addThought(content, writtenOn, color) {
   const { data, error } = await sb.from('thoughts')
     .insert({ user_id: u.id, content: text, written_on: writtenOn, color }).select().single();
   if (error) throw new Error(error.message);
+  await syncSafe([writtenOn]);
   return data;
 }
 async function updateThought(id, content) {
+  const date = await writtenOnOf(id);
   const { error } = await sb.from('thoughts')
     .update({ content: content.trim(), updated_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
+  await syncSafe([date]);
 }
 async function deleteThought(id) {
+  const date = await writtenOnOf(id);
   const { error } = await sb.from('thoughts').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
+  await syncSafe([date]);
 }
 
 // ---- 행성 ----
-// DB 트리거가 생각 저장 시 planets / planet_thoughts 를 만들어 두므로, 여기서는 조회만 합니다.
+// 행성 목록은 thoughts 를 기준으로 매번 집계합니다 (planets 테이블이 비어 있어도 항상 보임).
+// planets 테이블은 syncPlanetRows 로 함께 갱신해 두고, 조회는 thoughts 기준이라 누락이 없습니다.
+const keyOf = (type, d) => (type === 'day' ? d : type === 'month' ? d.slice(0, 7) : d.slice(0, 4));
 async function buildPlanets() {
-  const { data, error } = await sb.from('planets')
-    .select('id, period_type, period_key, thought_count, planet_thoughts(thoughts(id, content, written_on, created_at, deleted_at, color))');
+  const { data, error } = await sb.from('thoughts').select('*').is('deleted_at', null);
   if (error) throw new Error(error.message);
-  const { data: all, error: e2 } = await sb.from('thoughts').select('id, created_at').is('deleted_at', null);
-  if (e2) throw new Error(e2.message);
-  const rank = colorRank(all);
-  return data.map(p => {
-    const thoughts = p.planet_thoughts.map(pt => pt.thoughts).filter(t => t && !t.deleted_at)
-      .map(t => ({ ...t, color: resolveColor(t, rank) }))
-      .sort((a, b) => b.written_on.localeCompare(a.written_on));
-    const byTime = [...thoughts].sort((a, b) => a.created_at.localeCompare(b.created_at));
-    return {
-      id: p.id, type: p.period_type, key: p.period_key,
-      thoughts, count: thoughts.length, size: planetSize(thoughts.length),
-      // 혼합 없이 생각 색을 그대로 모은 목록 (작성 순서). 월/년 행성도 같은 함수로 확장
-      colors: byTime.map(t => t.color),
-      colorCounts: countColors(thoughts),
-    };
-  }).filter(p => p.count > 0);
+  const rank = colorRank(data);
+  const all = data.map(t => ({ ...t, color: resolveColor(t, rank) }));
+  const planets = [];
+  for (const type of ['day', 'month', 'year']) {
+    const keys = [...new Set(all.map(t => keyOf(type, t.written_on)))];
+    for (const key of keys) {
+      const thoughts = all.filter(t => keyOf(type, t.written_on) === key)
+        .sort((a, b) => b.written_on.localeCompare(a.written_on) || b.created_at.localeCompare(a.created_at));
+      const byTime = [...thoughts].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      planets.push({
+        id: `${type}:${key}`, type, key,
+        thoughts, count: thoughts.length, size: planetSize(thoughts.length),
+        // 혼합 없이 생각 색을 그대로 모은 목록 (작성 순서). 월/년 행성도 같은 함수로 확장
+        colors: byTime.map(t => t.color),
+        colorCounts: countColors(thoughts),
+      });
+    }
+  }
+  return planets;
+}
+
+// planets / planet_thoughts 테이블을 기간 단위로 맞춤 (생각 저장·수정·삭제 때 호출)
+// 해당 기간의 생각이 있으면 upsert 후 카운트 갱신, 없으면 행성 삭제
+function periodBounds(type, key) {
+  const s = type === 'day' ? key : type === 'month' ? key + '-01' : key + '-01-01';
+  const e = new Date(s + 'T00:00:00Z');
+  if (type === 'day') e.setUTCDate(e.getUTCDate() + 1);
+  else if (type === 'month') e.setUTCMonth(e.getUTCMonth() + 1);
+  else e.setUTCFullYear(e.getUTCFullYear() + 1);
+  return [s, e.toISOString().slice(0, 10)];
+}
+async function syncPlanetRows(dates) {
+  const u = await currentUser();
+  if (!u) return;
+  const keys = new Set();
+  for (const d of dates) for (const type of ['day', 'month', 'year']) keys.add(type + '|' + keyOf(type, d));
+  for (const k of keys) {
+    const [type, key] = k.split('|');
+    const [s, e] = periodBounds(type, key);
+    const { data: rows, error } = await sb.from('thoughts').select('id, content')
+      .eq('user_id', u.id).is('deleted_at', null).gte('written_on', s).lt('written_on', e);
+    if (error) throw new Error(error.message);
+    if (!rows.length) {
+      await sb.from('planets').delete().eq('user_id', u.id).eq('period_type', type).eq('period_key', key);
+      continue;
+    }
+    const { data: pl, error: pe } = await sb.from('planets').upsert(
+      { user_id: u.id, period_type: type, period_key: key,
+        thought_count: rows.length, char_total: rows.reduce((n, r) => n + r.content.length, 0) },
+      { onConflict: 'user_id,period_type,period_key' }).select('id').single();
+    if (pe) throw new Error(pe.message);
+    await sb.from('planet_thoughts').delete().eq('planet_id', pl.id);
+    const { error: le } = await sb.from('planet_thoughts').insert(rows.map(r => ({ planet_id: pl.id, thought_id: r.id })));
+    if (le) throw new Error(le.message);
+  }
+}
+// 생각 저장은 이미 끝났으므로, 행성 테이블 동기화 실패가 저장 실패로 보이지 않게 경고만 남김
+async function syncSafe(dates) {
+  try { await syncPlanetRows(dates); } catch (e) { console.warn('planets 동기화 실패:', e.message); }
+}
+async function writtenOnOf(id) {
+  const { data, error } = await sb.from('thoughts').select('written_on').eq('id', id).single();
+  if (error) throw new Error(error.message);
+  return data.written_on;
 }
 // 색상별 생각 수 (평균 아님, 색 그대로 세기). [{color, count}] 를 많은 순으로
 function countColors(thoughts) {
