@@ -98,6 +98,7 @@ main { padding: 84px 24px 24px; max-width: 980px; margin: 0 auto; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
 .thought { border-top: 1px solid var(--line); padding: 14px 0; }
 .thought .meta { font-family: var(--font-mono); font-size: 13px; color: var(--muted); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.dot-color { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .thought .actions { margin-top: 8px; display: flex; gap: 8px; }
 .thought .actions button { padding: 4px 10px; font-size: 13px; }
 
