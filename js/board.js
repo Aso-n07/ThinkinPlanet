@@ -15,7 +15,7 @@ async function renderList() {
   for (const t of items) {
     const el = document.createElement('div');
     el.className = 'thought';
-    el.innerHTML = `<div class="meta">${t.written_on} · ${t.content.length}자</div>
+    el.innerHTML = `<div class="meta"><span class="dot-color" style="background:${t.color}"></span>${t.written_on} · ${t.content.length}자</div>
       <div class="body"></div>
       <div class="actions"><button data-act="edit">수정</button><button data-act="del" class="danger">삭제</button></div>`;
     el.querySelector('.body').textContent = t.content;
@@ -87,11 +87,26 @@ function initScene() {
   })();
 }
 
-// 행성 색은 기간 키로 고정
-function colorFor(key) {
-  let h = 0;
-  for (const c of key) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return new THREE.Color(`hsl(${h}, 60%, 55%)`);
+// 행성 표면: 생각 색을 경계가 또렷한 구역으로 나눠 그립니다 (색을 섞지 않음)
+// 구역 너비 = 그 색 생각의 수 / 전체 생각의 수
+function planetTexture(thoughts) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024; canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const counts = new Map();
+  for (const t of thoughts) counts.set(t.color, (counts.get(t.color) || 0) + 1);
+  const total = thoughts.length || 1;
+  let x = 0;
+  for (const [color, n] of counts) {
+    const w = (n / total) * canvas.width;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, 0, w + 1, canvas.height); // +1 은 틈 방지
+    x += w;
+  }
+  if (!counts.size) { ctx.fillStyle = '#555'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 async function buildPlanetsView(type) {
@@ -108,7 +123,7 @@ async function buildPlanetsView(type) {
     const r = 2 + i * 1.3;
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(p.size, 48, 48),
-      new THREE.MeshStandardMaterial({ color: colorFor(p.key), roughness: 0.6, metalness: 0.1 }));
+      new THREE.MeshStandardMaterial({ map: planetTexture(p.thoughts), roughness: 0.6, metalness: 0.1 }));
     mesh.position.set(Math.cos(angle) * r, Math.sin(i * 0.5) * 1.2, Math.sin(angle) * r);
     mesh.userData = p;
     group.add(mesh);
@@ -140,7 +155,7 @@ function openPlanetModal(p) {
   for (const t of p.thoughts) {
     const d = document.createElement('div');
     d.className = 'thought';
-    d.innerHTML = `<div class="meta">${t.written_on}</div><div class="b"></div>`;
+    d.innerHTML = `<div class="meta"><span class="dot-color" style="background:${t.color}"></span>${t.written_on}</div><div class="b"></div>`;
     d.querySelector('.b').textContent = t.content;
     body.appendChild(d);
   }

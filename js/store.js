@@ -52,11 +52,21 @@ async function deleteAccount(mode) {
 }
 
 // ---- 생각(게시글) ----
+// 생각마다 색을 하나씩 준다. 색은 DB에 저장하지 않고, 저장 순서(created_at)로 팔레트에서 고른다.
+// 서로 다른 색이 연속으로 배정되므로 같은 행성 안에서도 색이 섞이지 않고 구분된다.
+const PALETTE = ['#E8C684', '#8BB8E8', '#E07A5F', '#81B29A', '#B388EB', '#F2CC8F', '#5FA8D3', '#F28DB2', '#9BC53D', '#FF9F1C'];
+function colorRank(rows) { // rows: [{id, created_at}] → Map(id -> 저장 순서 번호)
+  const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return new Map(sorted.map((r, i) => [r.id, i]));
+}
+function colorOf(rank, id) { return PALETTE[(rank.get(id) ?? 0) % PALETTE.length]; }
+
 async function listThoughts() {
   const { data, error } = await sb.from('thoughts').select('*').is('deleted_at', null)
     .order('written_on', { ascending: false }).order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
-  return data;
+  const rank = colorRank(data);
+  return data.map(t => ({ ...t, color: colorOf(rank, t.id) }));
 }
 async function addThought(content, writtenOn) {
   const text = (content || '').trim();
@@ -82,10 +92,14 @@ async function deleteThought(id) {
 // DB 트리거가 생각 저장 시 planets / planet_thoughts 를 만들어 두므로, 여기서는 조회만 합니다.
 async function buildPlanets() {
   const { data, error } = await sb.from('planets')
-    .select('id, period_type, period_key, thought_count, planet_thoughts(thoughts(id, content, written_on, deleted_at))');
+    .select('id, period_type, period_key, thought_count, planet_thoughts(thoughts(id, content, written_on, created_at, deleted_at))');
   if (error) throw new Error(error.message);
+  const { data: all, error: e2 } = await sb.from('thoughts').select('id, created_at').is('deleted_at', null);
+  if (e2) throw new Error(e2.message);
+  const rank = colorRank(all);
   return data.map(p => {
     const thoughts = p.planet_thoughts.map(pt => pt.thoughts).filter(t => t && !t.deleted_at)
+      .map(t => ({ ...t, color: colorOf(rank, t.id) }))
       .sort((a, b) => b.written_on.localeCompare(a.written_on));
     return {
       id: p.id, type: p.period_type, key: p.period_key,
