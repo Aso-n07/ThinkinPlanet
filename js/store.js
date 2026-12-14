@@ -69,7 +69,10 @@ function colorRank(rows) { // rows: [{id, created_at}] → Map(id -> 저장 순�
 function resolveColor(t, rank) { return t.color || PALETTE[(rank.get(t.id) ?? 0) % PALETTE.length]; }
 
 async function listThoughts() {
-  const { data, error } = await sb.from('thoughts').select('*').is('deleted_at', null)
+  // 내 생각 목록: 내 글만 (공개 정책으로 남의 공개 글이 RLS 를 통과하므로 직접 거름)
+  const me = await currentUser();
+  if (!me) return [];
+  const { data, error } = await sb.from('thoughts').select('*').eq('user_id', me.id).is('deleted_at', null)
     .order('written_on', { ascending: false }).order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
   const rank = colorRank(data);
