@@ -13,11 +13,18 @@ async function sha256(text) {
 
 // ---- 인증 ----
 async function signUp(email, password, nickname) {
+  let user;
   const { data, error } = await sb.auth.signUp({ email, password });
-  if (error) throw new Error(error.message);
-  if (!data.session) throw new Error('이메일 인증이 켜져 있습니다. Supabase Auth 설정에서 Confirm email 을 끄거나 메일 인증을 완료해 주세요.');
-  const user = data.user;
-  const { error: pe } = await sb.from('users').insert({ id: user.id, nickname });
+  if (error) {
+    // 이미 auth 계정이 있으면 가입 대신 로그인으로 이어서 프로필만 맞춤
+    if (!/already|registered|exists/i.test(error.message)) throw new Error(error.message);
+    user = await signIn(email, password);
+  } else {
+    if (!data.session) throw new Error('이메일 인증이 켜져 있습니다. Supabase Auth 설정에서 Confirm email 을 끄거나 메일 인증을 완료해 주세요.');
+    user = data.user;
+  }
+  // 프로필은 id 기준 upsert: 이미 행이 있으면 무시(기존 닉네임 유지), 없으면 생성
+  const { error: pe } = await sb.from('users').upsert({ id: user.id, nickname }, { onConflict: 'id', ignoreDuplicates: true });
   if (pe) throw new Error(pe.message);
   return user;
 }
