@@ -95,28 +95,53 @@ async function deleteThought(id) {
 }
 
 // ---- 행성 ----
-// 행성 목록은 thoughts 를 기준으로 매번 집계합니다 (planets 테이블이 비어 있어도 항상 보임).
-// planets 테이블은 syncPlanetRows 로 함께 갱신해 두고, 조회는 thoughts 기준이라 누락이 없습니다.
+// 생각 저장 시 syncPlanetRows 로 planets / planet_thoughts 를 함께 맞춥니다.
 const keyOf = (type, d) => (type === 'day' ? d : type === 'month' ? d.slice(0, 7) : d.slice(0, 4));
+// planets 테이블(기간별 행성) + planet_thoughts(연결) 를 읽어 3D 행성을 만듭니다.
+// planets 에 아직 반영되지 않은 기간(동기화 실패 등)는 thoughts 를 보충해 빠뜨리지 않게 합니다.
+function makePlanet(type, key, thoughts, id) {
+  const sorted = [...thoughts].sort((a, b) => b.written_on.localeCompare(a.written_on) || b.created_at.localeCompare(a.created_at));
+  const byTime = [...thoughts].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return {
+    id: id || `${type}:${key}`, type, key,
+    thoughts: sorted, count: sorted.length, size: planetSize(sorted.length),
+    colors: byTime.map(t => t.color), // 혼합 없이 생각 색을 그대로 (작성 순서)
+    colorCounts: countColors(sorted),
+  };
+}
 async function buildPlanets() {
-  const { data, error } = await sb.from('thoughts').select('*').is('deleted_at', null);
+  const { data: ths, error } = await sb.from('thoughts').select('*').is('deleted_at', null);
   if (error) throw new Error(error.message);
-  const rank = colorRank(data);
-  const all = data.map(t => ({ ...t, color: resolveColor(t, rank) }));
+  const rank = colorRank(ths);
+  const all = ths.map(t => ({ ...t, color: resolveColor(t, rank) }));
+  const byId = new Map(all.map(t => [t.id, t]));
+
+  const { data: pls, error: e2 } = await sb.from('planets').select('id, period_type, period_key');
+  if (e2) throw new Error(e2.message);
+  const { data: links, error: e3 } = await sb.from('planet_thoughts').select('planet_id, thought_id');
+  if (e3) throw new Error(e3.message);
+  const members = new Map();
+  for (const l of links) {
+    const t = byId.get(l.thought_id);
+    if (!t) continue;
+    if (!members.has(l.planet_id)) members.set(l.planet_id, []);
+    members.get(l.planet_id).push(t);
+  }
+
   const planets = [];
+  const seen = new Set();
+  for (const p of pls) {
+    const ts = members.get(p.id);
+    if (!ts || !ts.length) continue;
+    planets.push(makePlanet(p.period_type, p.period_key, ts, p.id));
+    seen.add(p.period_type + '|' + p.period_key);
+  }
+  // 보충: planets 에 빠진 기간은 thoughts 에서 직접 집계
   for (const type of ['day', 'month', 'year']) {
     const keys = [...new Set(all.map(t => keyOf(type, t.written_on)))];
     for (const key of keys) {
-      const thoughts = all.filter(t => keyOf(type, t.written_on) === key)
-        .sort((a, b) => b.written_on.localeCompare(a.written_on) || b.created_at.localeCompare(a.created_at));
-      const byTime = [...thoughts].sort((a, b) => a.created_at.localeCompare(b.created_at));
-      planets.push({
-        id: `${type}:${key}`, type, key,
-        thoughts, count: thoughts.length, size: planetSize(thoughts.length),
-        // 혼합 없이 생각 색을 그대로 모은 목록 (작성 순서). 월/년 행성도 같은 함수로 확장
-        colors: byTime.map(t => t.color),
-        colorCounts: countColors(thoughts),
-      });
+      if (seen.has(type + '|' + key)) continue;
+      planets.push(makePlanet(type, key, all.filter(t => keyOf(type, t.written_on) === key)));
     }
   }
   return planets;
