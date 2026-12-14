@@ -59,6 +59,11 @@
           <input id="date" type="date">
           <label>생각</label>
           <textarea id="content" rows="7" maxlength="2000" placeholder="떠오른 생각을 적어 보세요 (최대 2,000자)"></textarea>
+          <label>이 생각의 행성 색</label>
+          <div class="color-picker">
+            <div id="swatches" class="swatches"></div>
+            <label class="custom-color" title="직접 고르기"><input id="color-pick" type="color" value="#E8C684"><span id="color-hex"></span></label>
+          </div>
           <div id="form-error" class="error"></div>
           <button id="save" class="primary" style="width:100%;margin-top:8px">행성으로 보내기</button>
         </div>
