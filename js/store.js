@@ -123,13 +123,16 @@ function makePlanet(type, key, thoughts, id) {
   };
 }
 async function buildPlanets() {
-  const { data: ths, error } = await sb.from('thoughts').select('*').is('deleted_at', null);
+  // 나의 행성들: 반드시 내 글/내 행성만 (공개 정책 때문에 남의 공개 글도 RLS 를 통과함)
+  const me = await currentUser();
+  if (!me) return [];
+  const { data: ths, error } = await sb.from('thoughts').select('*').eq('user_id', me.id).is('deleted_at', null);
   if (error) throw new Error(error.message);
   const rank = colorRank(ths);
   const all = ths.map(t => ({ ...t, color: resolveColor(t, rank) }));
   const byId = new Map(all.map(t => [t.id, t]));
 
-  const { data: pls, error: e2 } = await sb.from('planets').select('id, period_type, period_key');
+  const { data: pls, error: e2 } = await sb.from('planets').select('id, period_type, period_key').eq('user_id', me.id);
   if (e2) throw new Error(e2.message);
   const { data: links, error: e3 } = await sb.from('planet_thoughts').select('planet_id, thought_id');
   if (e3) throw new Error(e3.message);
