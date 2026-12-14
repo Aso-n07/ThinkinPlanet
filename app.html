@@ -11,6 +11,12 @@
   .pub-row input { width: auto; }
   .pub-tag { color: var(--muted); }
   .pub-tag.on { color: var(--accent-solid); }
+  .members-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .member-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+  .member-card strong { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+  .m-sub { font-size: 13px; color: var(--muted); font-family: var(--font-mono); }
+  .back-btn { position: absolute; top: 16px; left: 16px; z-index: 11; }
+  .members-hint { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&family=Commissioner:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -23,12 +29,14 @@
 <body class="app">
 <div class="app-shell">
 
+  <!-- 좌측 고정 사이드바 (모바일에서는 슬라이드 메뉴) -->
   <aside id="drawer" class="sidebar">
     <a class="brand" href="index.html">ThinkinPlanet</a>
 
     <div class="nav-section">
       <div class="nav-label">워크스페이스</div>
       <nav class="side-nav">
+        <!-- 메뉴 추가: 버튼 하나와 아래 뷰(section)를 같은 방식으로 늘리면 됩니다 -->
         <button id="tab-board" class="nav-item active" data-view="board" onclick="go('board')">행성에 글 보내기</button>
         <button id="tab-planet" class="nav-item" data-view="planet" onclick="go('planet')">나의 행성들</button>
         <button id="tab-others" class="nav-item" data-view="others" onclick="go('others')">남의 행성들</button>
@@ -50,6 +58,7 @@
   </aside>
   <div id="overlay" class="overlay hidden"></div>
 
+  <!-- 우측 메인 콘텐츠 -->
   <div class="content">
     <header class="content-head">
       <button id="hamburger" class="hamburger" aria-label="메뉴">☰</button>
@@ -83,7 +92,13 @@
       </div>
     </section>
 
+    <section id="view-members" class="view hidden">
+      <p class="members-hint">가입한 사람을 고르면 그 사람이 공개한 행성을 볼 수 있어요.</p>
+      <div id="members" class="members-grid"></div>
+    </section>
+
     <section id="view-planet" class="view hidden planet-view">
+      <button id="back-members" class="back-btn hidden">← 회원 목록</button>
       <div id="scene"></div>
       <div class="tabs">
         <button data-type="day" class="active">일 · 오늘의 행성</button>
@@ -108,6 +123,7 @@
 <script src="js/common.js"></script>
 <script type="module" src="js/board.js"></script>
 <script>
+  // 모바일 사이드바 닫기 + 페이지 제목 갱신 (showView 확장)
   function closeSidebar() { document.getElementById('drawer').classList.remove('open'); document.getElementById('overlay').classList.add('hidden'); }
   const TITLES = { board: '행성에 글 보내기', planet: '나의 행성들', others: '남의 행성들' };
   function go(v) {

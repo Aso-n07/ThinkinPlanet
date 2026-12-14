@@ -69,6 +69,7 @@ $('#save').addEventListener('click', async () => {
 // ---------- 3D 행성 (나의 행성들 / 남의 행성들) ----------
 let scene, camera, renderer, controls, group, currentType = 'day';
 let viewMode = 'mine'; // 'mine' = 나의 행성들, 'others' = 남의 행성들 (공개된 글만)
+let ownerFilter = null; // 남의 행성들에서 특정 회원을 골랐을 때 그 회원 id
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const planetMeshes = [];
@@ -206,8 +207,9 @@ async function buildPlanetsView(type) {
   document.getElementById('empty-msg')?.remove();
 
   const source = viewMode === 'others' ? TP.buildOthersPlanets : TP.buildPlanets;
-  const planets = (await source()).filter(p => p.type === type)
-    .sort((a, b) => a.key.localeCompare(b.key) || (a.owner || '').localeCompare(b.owner || '')); // 날짜 오름차순
+  let planets = (await source()).filter(p => p.type === type);
+  if (viewMode === 'others' && ownerFilter) planets = planets.filter(p => p.ownerId === ownerFilter);
+  planets = planets.sort((a, b) => a.key.localeCompare(b.key) || (a.owner || '').localeCompare(b.owner || '')); // 날짜 오름차순
   if (type === 'day') {
     // 오늘의 행성: 날짜 순서대로 황금각 나선에 놓음 → 가까운 날짜끼리 이어져 보이고 겹치지 않음
     // 간격 c = 행성 지름(고리 포함) x 2 + 여백. 인접한 행성 사이 거리가 항상 c 이상
@@ -276,18 +278,58 @@ function openPlanetModal(p) {
   $('#modal').classList.remove('hidden');
 }
 
+// 남의 행성들 첫 화면: 가입한 회원 목록 (최신 가입순)
+async function renderMembers() {
+  const box = $('#members');
+  box.innerHTML = '<p style="color:#9aa3c7">불러오는 중...</p>';
+  const list = await TP.listMembers();
+  box.innerHTML = '';
+  for (const m of list) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'member-card';
+    el.innerHTML = `<strong></strong><span class="m-sub">${m.isMe ? '나 · ' : ''}공개 글 ${m.publicCount}개</span>`;
+    el.querySelector('strong').textContent = m.nickname || '익명';
+    el.onclick = () => openMember(m);
+    box.appendChild(el);
+  }
+  if (!list.length) box.innerHTML = '<p style="color:#9aa3c7">아직 가입한 회원이 없습니다.</p>';
+}
+
+// 회원 한 명의 공개 행성을 3D로 보기
+async function openMember(m) {
+  ownerFilter = m.id;
+  $('#view-members').classList.add('hidden');
+  $('#view-planet').classList.remove('hidden');
+  $('#back-members').classList.remove('hidden');
+  $('#page-title').textContent = `${m.nickname || '익명'} 의 행성`;
+  if (!renderer) initScene();
+  await buildPlanetsView(currentType);
+}
+$('#back-members').addEventListener('click', () => {
+  ownerFilter = null;
+  $('#page-title').textContent = '남의 행성들';
+  window.showView('others');
+});
+
 window.showView = async function (v) {
   const board = v === 'board';
-  viewMode = v === 'others' ? 'others' : 'mine';
+  const members = v === 'others';
+  viewMode = members ? 'others' : 'mine';
+  if (v !== 'others') ownerFilter = null;
   $('#view-board').classList.toggle('hidden', !board);
-  $('#view-planet').classList.toggle('hidden', board);
+  $('#view-members').classList.toggle('hidden', !members);
+  $('#view-planet').classList.toggle('hidden', board || members);
+  $('#back-members').classList.add('hidden');
   $('#tab-board').classList.toggle('active', board);
   $('#tab-planet').classList.toggle('active', v === 'planet');
-  $('#tab-others').classList.toggle('active', v === 'others');
-  if (!board) {
+  $('#tab-others').classList.toggle('active', members);
+  if (board) renderList();
+  else if (members) await renderMembers();
+  else {
     if (!renderer) initScene();
     await buildPlanetsView(currentType);
-  } else renderList();
+  }
 };
 
 document.querySelectorAll('.tabs button').forEach(b =>
