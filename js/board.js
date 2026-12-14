@@ -170,7 +170,22 @@ async function buildPlanetsView(type) {
 
   const planets = (await TP.buildPlanets()).filter(p => p.type === type)
     .sort((a, b) => a.key.localeCompare(b.key));
-  planets.forEach((p, i) => {
+  if (type === 'day') {
+    // 오늘의 행성: 날짜마다 같은 고리(원) 위에 간격을 두고 배치 → 서로 겹치지 않음
+    const N = planets.length;
+    const maxSize = Math.max(0.6, ...planets.map(p => p.size));
+    const spacing = 2 * maxSize * 1.6 + 0.8;          // 행성 지름(고리 포함) x 2 + 여백
+    const R = N <= 1 ? 0 : spacing / (2 * Math.sin(Math.PI / N)); // 인접한 두 행성의 거리가 spacing 이 되도록
+    planets.forEach((p, i) => {
+      const a = (i / Math.max(N, 1)) * Math.PI * 2;
+      const mesh = makePlanet(p, Math.cos(a) * R, 0, Math.sin(a) * R);
+      group.add(mesh);
+      planetMeshes.push(mesh);
+    });
+    camera.position.set(0, R * 0.8 + 4, R * 2.2 + 12); // 전체가 화면에 들어오도록 거리 조정
+    controls.target.set(0, 0, 0);
+    controls.maxDistance = Math.max(40, R * 3 + 12);
+  } else planets.forEach((p, i) => {
     const angle = i * 0.9;
     const r = 2 + i * 1.3;
     const mesh = makePlanet(p, Math.cos(angle) * r, Math.sin(i * 0.5) * 1.2, Math.sin(angle) * r);
