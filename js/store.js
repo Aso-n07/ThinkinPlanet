@@ -144,7 +144,6 @@ async function buildPlanets() {
     seen.add(p.period_type + '|' + p.period_key);
   }
   // 보충: planets 에 빠진 기간은 thoughts 에서 직접 집계
-  // 월 행성 = 그 달의 일 행성 생각들을 모은 것, 년 행성 = 그 해의 월 행성 생각들을 모은 것 (같은 생각 집합을 기간으로 합산)
   for (const type of ['day', 'month', 'year']) {
     const keys = [...new Set(all.map(t => keyOf(type, t.written_on)))];
     for (const key of keys) {
@@ -198,7 +197,6 @@ async function buildOthersPlanets() {
 }
 
 // planets / planet_thoughts 테이블을 기간 단위로 맞춤 (생각 저장·수정·삭제 때 호출)
-// 해당 기간의 생각이 있으면 upsert 후 카운트 갱신, 없으면 행성 삭제
 function periodBounds(type, key) {
   const s = type === 'day' ? key : type === 'month' ? key + '-01' : key + '-01-01';
   const e = new Date(s + 'T00:00:00Z');
