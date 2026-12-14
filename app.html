@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>띵킹플래닛 · 게시판 / 행성</title>
+<title>띵킹플래닛 · 워크스페이스</title>
 <link rel="stylesheet" href="css/style.css">
 <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&family=Commissioner:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -13,55 +13,75 @@
 } }
 </script>
 </head>
-<body>
-<header class="topbar">
-  <a class="brand" href="index.html" style="color:inherit;text-decoration:none">ThinkinPlanet</a>
-  <div>
-    <button id="tab-board" class="active" onclick="showView('board')">게시판</button>
-    <button id="tab-planet" onclick="showView('planet')">3D 행성</button>
-    <button id="hamburger" class="hamburger" aria-label="메뉴">☰</button>
-  </div>
-</header>
+<body class="app">
+<div class="app-shell">
 
-<div id="overlay" class="overlay hidden"></div>
-<aside id="drawer" class="drawer">
-  <div id="who" class="who"></div>
-  <a href="index.html" style="color:inherit;text-decoration:none"><button style="width:100%">홈</button></a>
-  <button id="btn-logout" style="width:100%">로그아웃</button>
-  <button id="btn-withdraw" class="danger" style="width:100%">회원탈퇴</button>
-  <div id="withdraw-box" class="hidden" style="font-size:14px;color:#9aa3c7">
-    <label><input type="radio" name="wd" value="purge" checked style="width:auto"> 데이터 완전 삭제</label>
-    <label><input type="radio" name="wd" value="retain" style="width:auto"> 글 보관(익명 보관)</label>
-    <button id="btn-withdraw-confirm" class="danger" style="margin-top:10px;width:100%">탈퇴 진행</button>
-  </div>
-</aside>
+  <!-- 좌측 고정 사이드바 (모바일에서는 슬라이드 메뉴) -->
+  <aside id="drawer" class="sidebar">
+    <a class="brand" href="index.html">ThinkinPlanet</a>
 
-<main id="view-board">
-  <div class="grid2">
-    <section class="card">
-      <h3 style="margin-top:0">오늘의 생각 보내기</h3>
-      <label>날짜</label>
-      <input id="date" type="date">
-      <label>생각</label>
-      <textarea id="content" rows="7" maxlength="2000" placeholder="떠오른 생각을 적어 보세요 (최대 2,000자)"></textarea>
-      <div id="form-error" class="error"></div>
-      <button id="save" class="primary" style="width:100%;margin-top:8px">행성으로 보내기</button>
+    <div class="nav-section">
+      <div class="nav-label">워크스페이스</div>
+      <nav class="side-nav">
+        <!-- 메뉴 추가: 버튼 하나와 아래 뷰(section)를 같은 방식으로 늘리면 됩니다 -->
+        <button id="tab-board" class="nav-item active" data-view="board" onclick="go('board')">게시판 · 내 생각</button>
+        <button id="tab-planet" class="nav-item" data-view="planet" onclick="go('planet')">3D 행성</button>
+      </nav>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">계정</div>
+      <div id="who" class="who"></div>
+      <a class="nav-item" href="index.html">홈</a>
+      <button id="btn-logout" class="nav-item">로그아웃</button>
+      <button id="btn-withdraw" class="nav-item danger">회원탈퇴</button>
+      <div id="withdraw-box" class="hidden withdraw-box">
+        <label><input type="radio" name="wd" value="purge" checked style="width:auto"> 데이터 완전 삭제</label>
+        <label><input type="radio" name="wd" value="retain" style="width:auto"> 글 보관(익명 보관)</label>
+        <button id="btn-withdraw-confirm" class="danger" style="margin-top:10px;width:100%">탈퇴 진행</button>
+      </div>
+    </div>
+  </aside>
+  <div id="overlay" class="overlay hidden"></div>
+
+  <!-- 우측 메인 콘텐츠 -->
+  <div class="content">
+    <header class="content-head">
+      <button id="hamburger" class="hamburger" aria-label="메뉴">☰</button>
+      <div>
+        <div class="crumb">ThinkinPlanet / 워크스페이스</div>
+        <h1 id="page-title" class="page-title">게시판 · 내 생각</h1>
+      </div>
+    </header>
+
+    <section id="view-board" class="view">
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">오늘의 생각 보내기</h3>
+          <label>날짜</label>
+          <input id="date" type="date">
+          <label>생각</label>
+          <textarea id="content" rows="7" maxlength="2000" placeholder="떠오른 생각을 적어 보세요 (최대 2,000자)"></textarea>
+          <div id="form-error" class="error"></div>
+          <button id="save" class="primary" style="width:100%;margin-top:8px">행성으로 보내기</button>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">내 생각</h3>
+          <div id="list"></div>
+        </div>
+      </div>
     </section>
-    <section class="card">
-      <h3 style="margin-top:0">내 생각</h3>
-      <div id="list"></div>
+
+    <section id="view-planet" class="view hidden planet-view">
+      <div id="scene"></div>
+      <div class="tabs">
+        <button data-type="day" class="active">일 · 오늘의 행성</button>
+        <button data-type="month">월</button>
+        <button data-type="year">년</button>
+      </div>
+      <div class="hint">드래그: 회전 · 휠: 줌 · 행성 클릭: 생각 보기</div>
     </section>
   </div>
-</main>
-
-<div id="view-planet" class="hidden">
-  <div id="scene"></div>
-  <div class="tabs">
-    <button data-type="day" class="active">일 · 오늘의 행성</button>
-    <button data-type="month">월</button>
-    <button data-type="year">년</button>
-  </div>
-  <div class="hint">드래그: 회전 · 휠: 줌 · 행성 클릭: 생각 보기</div>
 </div>
 
 <div id="modal" class="modal-bg hidden">
@@ -76,5 +96,16 @@
 <script type="module" src="js/store.js"></script>
 <script src="js/common.js"></script>
 <script type="module" src="js/board.js"></script>
+<script>
+  // 모바일 사이드바 닫기 + 페이지 제목 갱신
+  function closeSidebar() { document.getElementById('drawer').classList.remove('open'); document.getElementById('overlay').classList.add('hidden'); }
+  const TITLES = { board: '게시판 · 내 생각', planet: '3D 행성' };
+  function go(v) {
+    document.getElementById('page-title').textContent = TITLES[v] || '';
+    document.querySelectorAll('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+    closeSidebar();
+    window.showView(v);
+  }
+</script>
 </body>
 </html>

@@ -1,15 +1,15 @@
 /* Orbitalis 디자인 시안 토큰 (다크 테마) */
 :root {
-  --bg: #0C0E13;              /* surface-container-lowest: 우주 캔버스 */
-  --panel: rgba(30, 31, 37, 0.78); /* surface-container: 카드 */
-  --panel-hud: rgba(26, 27, 33, 0.82); /* surface-container-low: HUD 패널 */
-  --line: rgba(208, 197, 181, 0.16);   /* outline-variant 헤어라인 */
-  --text: #E2E2E9;            /* on-surface */
-  --muted: #D0C5B5;           /* on-surface-variant */
-  --accent: #FFE3B0;          /* dark primary (솔라 골드) */
-  --accent-solid: #E8C684;    /* solar-gold */
-  --accent2: #9DCBFB;         /* dark secondary (아이스 블루) */
-  --danger: #FFB4AB;          /* dark error */
+  --bg: #0C0E13;
+  --panel: rgba(30, 31, 37, 0.78);
+  --panel-hud: rgba(26, 27, 33, 0.82);
+  --line: rgba(208, 197, 181, 0.16);
+  --text: #E2E2E9;
+  --muted: #D0C5B5;
+  --accent: #FFE3B0;
+  --accent-solid: #E8C684;
+  --accent2: #9DCBFB;
+  --danger: #FFB4AB;
   --font-display: 'Crimson Pro', 'Noto Sans KR', serif;
   --font-body: 'Commissioner', 'Noto Sans KR', sans-serif;
   --font-mono: 'Source Code Pro', monospace;
@@ -33,14 +33,14 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
 .hidden { display: none !important; }
 .error { color: var(--danger); font-size: 14px; min-height: 20px; }
 
-/* 상단 바 */
+/* 상단 바 (랜딩 페이지) */
 .topbar { position: fixed; top: 0; left: 0; right: 0; height: 60px; display: flex;
   align-items: center; justify-content: space-between; padding: 0 20px; z-index: 20;
   background: rgba(12,14,19,.7); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
 .brand { font-family: var(--font-display); font-weight: 600; font-size: 24px; letter-spacing: -0.25px; color: var(--accent); }
 .hamburger { padding: 8px 12px; font-size: 18px; }
 
-/* 햄버거 드로어 */
+/* 햄버거 드로어 (랜딩) */
 .drawer { position: fixed; top: 0; right: 0; width: 280px; height: 100%; background: var(--panel);
   border-left: 1px solid var(--line); padding: 80px 24px 24px; z-index: 30;
   transform: translateX(100%); transition: transform .3s; display: flex; flex-direction: column; gap: 12px; }
@@ -48,14 +48,9 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
 .drawer .who { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 25; }
 
-/* 랜딩: 원형 궤도 회전
-   구조: .orbit(중심, 스크롤에 따라 시계 방향 회전) > .slide(궤도 위 위치) > .orbit-card(역회전으로 항상 똑바로)
-   각도 합: orbit(--theta) + slide(--base) + card(-(--base + --theta)) = 0 → 카드는 기울어지지 않음 */
+/* 랜딩: 원형 궤도 회전 */
 @property --theta { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-
-/* 스크롤 트랙: 스크롤 1화면 = 궤도 1/4 회전 (4장 x 1화면 = 400vh) */
 .scroll-track { height: 400vh; }
-/* PC 레이아웃 (Orbitalis 시안): 좌측 궤도 스테이지 + 우측 정보 패널. 화면에 고정(sticky) */
 .landing { height: 100vh; overflow: hidden; position: sticky; top: 0; display: grid; grid-template-columns: 1.35fr 1fr; padding-top: 60px;
   --R: min(230px, 31vh); --cw: min(300px, 36vw); --ch: min(170px, 23vh); }
 .stage { position: relative; height: 100%; overflow: hidden; }
@@ -68,7 +63,7 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
 #panel-desc { color: var(--muted); font-size: 16px; line-height: 1.7; margin: 0 0 8px; }
 .panel-actions { display: flex; gap: 10px; }
 .orbit { position: absolute; left: 50%; top: 50%; width: 0; height: 0;
-  transform: rotate(var(--theta)); } /* 각도는 스크롤에 직접 연동 (전환 없음) */
+  transform: rotate(var(--theta)); }
 .slide { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch);
   margin: calc(var(--ch) / -2) 0 0 calc(var(--cw) / -2);
   transform: rotate(var(--base)) translateY(calc(var(--R) * -1)); }
@@ -79,13 +74,11 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
 .slide:hover .orbit-card { border-color: rgba(232,198,132,.5); }
 .slide.front .orbit-card { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid), 0 14px 40px rgba(232,198,132,.18); }
 .orbit-card h1 { font-family: var(--font-display); font-size: clamp(24px, 2.6vw, 34px); font-weight: 600; line-height: 1.2; letter-spacing: -0.25px; margin: 0 0 12px; }
-/* 궤도 헤어라인: 카드가 도는 원형 궤도를 시각적으로 표시 (pointer-events 없음) */
 .stage::before, .stage::after { content: ''; position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 1px solid var(--line); pointer-events: none; }
 .stage::before { width: calc(var(--R) * 2); height: calc(var(--R) * 2); margin: calc(var(--R) * -1) 0 0 calc(var(--R) * -1); }
 .stage::after { width: calc(var(--R) * 2.9); height: calc(var(--R) * 2.9); margin: calc(var(--R) * -1.45) 0 0 calc(var(--R) * -1.45); opacity: .5; }
-.orbit-card p { display: none; } /* 설명은 우측 패널(#panel-desc)에 표시 */
+.orbit-card p { display: none; }
 .landing-nav { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
-/* 분면 알약 메뉴 (상단) */
 .sector-nav { display: flex; gap: 4px; padding: 4px; border-radius: 9999px; background: var(--panel); border: 1px solid var(--line); }
 .sector-nav button { border: 0; border-radius: 9999px; padding: 6px 14px; font-size: 14px; color: var(--muted); background: transparent; }
 .sector-nav button.active { background: var(--accent); color: #402D00; font-weight: 600; }
@@ -99,7 +92,7 @@ label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px
   background: radial-gradient(1px 1px at 20% 30%, #fff8, transparent), radial-gradient(1px 1px at 70% 60%, #fff6, transparent),
     radial-gradient(2px 2px at 40% 80%, #cdd8ff88, transparent), radial-gradient(1px 1px at 85% 20%, #fff7, transparent); }
 
-/* 보드 페이지 */
+/* 보드 카드 */
 main { padding: 84px 24px 24px; max-width: 980px; margin: 0 auto; }
 .grid2 { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
@@ -130,6 +123,45 @@ main { padding: 84px 24px 24px; max-width: 980px; margin: 0 auto; }
   .sector-nav { display: none; }
   .orbit-card { padding: 18px; }
   .orbit-card h1 { font-size: 26px; line-height: 32px; }
+}
+
+/* ===== 워크스페이스 (로그인 후 개인 페이지): 좌측 고정 사이드바 + 우측 메인 콘텐츠 ===== */
+body.app { overflow: hidden; }
+.app-shell { display: flex; height: 100vh; }
+.sidebar { width: 240px; flex: 0 0 240px; height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; gap: 20px;
+  padding: 24px 16px; background: var(--panel-hud); border-right: 1px solid var(--line); overflow-y: auto; z-index: 30; }
+.sidebar .brand { padding: 0 8px; font-size: 26px; text-decoration: none; }
+.nav-section { display: flex; flex-direction: column; gap: 4px; }
+.nav-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: .4px; color: var(--muted); padding: 0 12px 6px; text-transform: uppercase; }
+.side-nav { display: flex; flex-direction: column; gap: 4px; }
+.nav-item { display: block; width: 100%; text-align: left; text-decoration: none; border: 0; background: transparent; border-radius: 12px; padding: 10px 12px; color: var(--muted); font-size: 14px; }
+.nav-item:hover { background: rgba(208,197,181,.08); color: var(--text); }
+.nav-item.active { background: var(--accent); color: #402D00; font-weight: 600; }
+.nav-item.danger { color: var(--danger); }
+.sidebar .who { font-size: 13px; color: var(--muted); padding: 0 12px 8px; word-break: break-all; }
+.withdraw-box { padding: 8px 12px; font-size: 14px; color: var(--muted); }
+.content { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; }
+.content-head { display: flex; align-items: center; gap: 16px; padding: 28px 40px 16px; border-bottom: 1px solid var(--line); }
+.crumb { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.page-title { font-family: var(--font-display); font-size: 34px; font-weight: 600; line-height: 1.2; margin: 2px 0 0; }
+.hamburger { display: none; }
+.view { padding: 28px 40px 40px; }
+.view.hidden { display: none; }
+.view .grid2 { grid-template-columns: minmax(280px, 380px) 1fr; max-width: 1100px; }
+.planet-view { position: relative; height: calc(100vh - 110px); padding: 0; }
+.planet-view #scene { position: absolute; inset: 0; }
+.planet-view .tabs { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); }
+.planet-view .hint { position: absolute; bottom: 14px; }
+.overlay { z-index: 25; }
+
+@media (max-width: 900px) {
+  .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); transition: transform .3s; width: 260px; }
+  .sidebar.open { transform: translateX(0); }
+  .hamburger { display: inline-block; }
+  .content-head { padding: 20px 20px 14px; }
+  .view { padding: 20px; }
+  .view .grid2 { grid-template-columns: 1fr; }
+  .planet-view { height: calc(100vh - 100px); }
 }
 
 /* 모션 축소 설정 존중 */
