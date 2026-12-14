@@ -187,6 +187,11 @@ function makePlanet(p, x, y, z) {
   return mesh;
 }
 
+function bigSize(count, type) {
+  const [base, k, max] = type === 'year' ? [5, 1.1, 9] : [3, 0.9, 6];
+  return Math.min(max, base + k * Math.sqrt(Math.max(count, 1)));
+}
+
 async function buildPlanetsView(type) {
   currentType = type;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.type === type));
@@ -217,9 +222,9 @@ async function buildPlanetsView(type) {
     dayExtent = c * Math.sqrt(Math.max(planets.length - 1, 0)) + 1.6 * maxSize + 1;
     fitDayCamera();
   } else {
-    const big = planets.map(p => ({ ...p, size: Math.min(3.6, p.size * 1.5) }));
-    const maxSize = Math.max(0.9, ...big.map(p => p.size));
-    const c = 2 * 1.6 * maxSize + 2.0;
+    const big = planets.map(p => ({ ...p, size: bigSize(p.count, type) }));
+    const maxSize = Math.max(...big.map(p => p.size));
+    const c = 2 * maxSize * 1.5 + 2.5;
     big.forEach((p, i) => {
       const r = c * Math.sqrt(i);
       const a = i * 2.39996323;
