@@ -131,12 +131,14 @@ async function buildPlanets() {
   const planets = [];
   const seen = new Set();
   for (const p of pls) {
-    const ts = members.get(p.id);
-    if (!ts || !ts.length) continue;
+    // 기간이 다른 생각은 붙지 않음: 행성 키(날짜/월/년)와 생각 날짜가 맞는 것만 남김
+    const ts = (members.get(p.id) || []).filter(t => keyOf(p.period_type, t.written_on) === p.period_key);
+    if (!ts.length) continue;
     planets.push(makePlanet(p.period_type, p.period_key, ts, p.id));
     seen.add(p.period_type + '|' + p.period_key);
   }
   // 보충: planets 에 빠진 기간은 thoughts 에서 직접 집계
+  // 월 행성 = 그 달의 일 행성 생각들을 모은 것, 년 행성 = 그 해의 월 행성 생각들을 모은 것 (같은 생각 집합을 기간으로 합산)
   for (const type of ['day', 'month', 'year']) {
     const keys = [...new Set(all.map(t => keyOf(type, t.written_on)))];
     for (const key of keys) {
