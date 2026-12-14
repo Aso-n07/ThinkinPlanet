@@ -33,7 +33,10 @@
       if (!email || pw.length < 6) throw new Error('이메일과 6자 이상 비밀번호를 입력해 주세요.');
       if (authMode === 'login') await TP.signIn(email, pw);
       else await TP.signUp(email, pw, $('#auth-nick').value.trim() || email.split('@')[0]);
-      location.href = 'app.html'; // 로그인 성공 시 개인 페이지(워크스페이스)로 이동
+      // 세션이 실제로 저장됐는지 확인한 뒤 개인 페이지(app.html)로 이동
+      const me = await TP.currentUser();
+      if (!me) throw new Error('로그인 세션을 저장하지 못했습니다. 다시 시도해 주세요.');
+      location.replace('app.html');
     } catch (e) { $('#auth-error').textContent = e.message; }
   }
   async function withdraw() {
