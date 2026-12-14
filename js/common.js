@@ -36,6 +36,8 @@
       // 세션이 실제로 저장됐는지 확인한 뒤 개인 페이지(app.html)로 이동
       const me = await TP.currentUser();
       if (!me) throw new Error('로그인 세션을 저장하지 못했습니다. 다시 시도해 주세요.');
+      // 자동 이동이 막혀도 바로 들어갈 수 있도록 링크를 함께 보여 줌
+      $('#auth-error').innerHTML = '로그인되었습니다. <a href="app.html" style="color:#E8C684">개인 페이지로 이동</a>';
       location.replace('app.html');
     } catch (e) { $('#auth-error').textContent = e.message; }
   }
