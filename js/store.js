@@ -1,5 +1,5 @@
 // 데이터 계층 (Supabase) + 행성 규칙 (일/월/년)
-// 모든 함수는 async 입니다. 테이블/RLS 는 supabase/schema.sql 기준.
+// 모든 함수는 async 입니다. 테이블/RLS 는 supabase/schema.sql 및 migrations 기준.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const sb = createClient(window.TP_CONFIG.SUPABASE_URL, window.TP_CONFIG.SUPABASE_KEY);
@@ -68,14 +68,14 @@ async function listThoughts() {
   const rank = colorRank(data);
   return data.map(t => ({ ...t, color: resolveColor(t, rank) }));
 }
-async function addThought(content, writtenOn, color) {
+async function addThought(content, writtenOn, color, isPublic = false) {
   const text = (content || '').trim();
   if (!text) throw new Error('내용을 입력해 주세요.');
   if (text.length > 2000) throw new Error('2,000자 이하로 입력해 주세요.');
   if (!/^#[0-9A-Fa-f]{6}$/.test(color || '')) throw new Error('행성 색상을 선택해 주세요.');
   const u = await currentUser();
   const { data, error } = await sb.from('thoughts')
-    .insert({ user_id: u.id, content: text, written_on: writtenOn, color }).select().single();
+    .insert({ user_id: u.id, content: text, written_on: writtenOn, color, is_public: !!isPublic }).select().single();
   if (error) throw new Error(error.message);
   await syncSafe([writtenOn]);
   return data;
@@ -92,6 +92,12 @@ async function deleteThought(id) {
   const { error } = await sb.from('thoughts').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
   await syncSafe([date]);
+}
+
+// 글 공개 여부 변경 (작성자 본인만 가능 - RLS)
+async function setThoughtPublic(id, isPublic) {
+  const { error } = await sb.from('thoughts').update({ is_public: !!isPublic }).eq('id', id);
+  if (error) throw new Error(error.message);
 }
 
 // ---- 행성 ----
@@ -144,6 +150,35 @@ async function buildPlanets() {
     for (const key of keys) {
       if (seen.has(type + '|' + key)) continue;
       planets.push(makePlanet(type, key, all.filter(t => keyOf(type, t.written_on) === key)));
+    }
+  }
+  return planets;
+}
+
+// 남의 행성들: 다른 사람이 공개한 글만 사용자별·기간별로 묶어 행성을 만듭니다 (작성자 닉네임 포함)
+async function buildOthersPlanets() {
+  const me = await currentUser();
+  let q = sb.from('thoughts').select('*').eq('is_public', true).is('deleted_at', null);
+  if (me) q = q.neq('user_id', me.id);
+  const { data: ths, error } = await q;
+  if (error) throw new Error(error.message);
+  if (!ths.length) return [];
+  const ids = [...new Set(ths.map(t => t.user_id))];
+  const { data: us, error: e2 } = await sb.from('users').select('id, nickname').in('id', ids);
+  if (e2) throw new Error(e2.message);
+  const nick = new Map(us.map(u => [u.id, u.nickname]));
+  const rank = colorRank(ths);
+  const all = ths.map(t => ({ ...t, color: resolveColor(t, rank) }));
+  const planets = [];
+  for (const uid of ids) {
+    const mine = all.filter(t => t.user_id === uid);
+    for (const type of ['day', 'month', 'year']) {
+      const keys = [...new Set(mine.map(t => keyOf(type, t.written_on)))];
+      for (const key of keys) {
+        const p = makePlanet(type, key, mine.filter(t => keyOf(type, t.written_on) === key), `${uid}:${type}:${key}`);
+        p.owner = nick.get(uid) || '익명';
+        planets.push(p);
+      }
     }
   }
   return planets;
@@ -206,6 +241,6 @@ function planetSize(count) {
 
 window.TP = {
   signUp, signIn, signOut, currentUser, deleteAccount,
-  listThoughts, addThought, updateThought, deleteThought,
-  buildPlanets, planetSize, today, PALETTE, countColors,
+  listThoughts, addThought, updateThought, deleteThought, setThoughtPublic,
+  buildPlanets, buildOthersPlanets, planetSize, today, PALETTE, countColors,
 };

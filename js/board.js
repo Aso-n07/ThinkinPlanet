@@ -1,4 +1,4 @@
-// 행성에 글 보내기 + 나의 행성들 뷰 (Supabase 기반)
+// 행성에 글 보내기 + 나의 행성들 / 남의 행성들 뷰 (Supabase 기반)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -40,10 +40,11 @@ async function renderList() {
   for (const t of items) {
     const el = document.createElement('div');
     el.className = 'thought';
-    el.innerHTML = `<div class="meta">${badge(t.color)} ${t.written_on} · ${t.content.length}자</div>
+    el.innerHTML = `<div class="meta">${badge(t.color)} ${t.written_on} · ${t.content.length}자 · <span class="pub-tag ${t.is_public ? 'on' : ''}">${t.is_public ? '공개' : '비공개'}</span></div>
       <div class="body"></div>
-      <div class="actions"><button data-act="edit">수정</button><button data-act="del" class="danger">삭제</button></div>`;
+      <div class="actions"><button data-act="pub">${t.is_public ? '비공개로 바꾸기' : '공개로 바꾸기'}</button><button data-act="edit">수정</button><button data-act="del" class="danger">삭제</button></div>`;
     el.querySelector('.body').textContent = t.content;
+    el.querySelector('[data-act="pub"]').onclick = async () => { await TP.setThoughtPublic(t.id, !t.is_public); renderList(); };
     el.querySelector('[data-act="edit"]').onclick = async () => {
       const next = prompt('내용을 수정하세요', t.content);
       if (next !== null && next.trim()) { await TP.updateThought(t.id, next); renderList(); }
@@ -57,31 +58,33 @@ async function renderList() {
 
 $('#save').addEventListener('click', async () => {
   try {
-    await TP.addThought($('#content').value, $('#date').value, selColor);
+    await TP.addThought($('#content').value, $('#date').value, selColor, $('#is-public').checked);
     $('#content').value = '';
+    $('#is-public').checked = false;
     $('#form-error').textContent = '';
     renderList();
   } catch (e) { $('#form-error').textContent = e.message; }
 });
 
-// ---------- 나의 행성들 (3D) ----------
+// ---------- 3D 행성 (나의 행성들 / 남의 행성들) ----------
 let scene, camera, renderer, controls, group, currentType = 'day';
+let viewMode = 'mine'; // 'mine' = 나의 행성들, 'others' = 남의 행성들 (공개된 글만)
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const planetMeshes = [];
 const TILT = Math.PI / 2.6;
 let dayExtent = 0; // 오늘의 행성 배치의 반지름(카메라 맞춤용)
 
-// 날짜 라벨: 행성 위에 작은 텍스트(스프라이트)로 MM-DD 를 표시
+// 행성 위 라벨: 텍스트(스프라이트). 남의 행성은 "닉네임 MM-DD"
 function dateLabel(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  ctx.font = '28px Source Code Pro, monospace';
+  ctx.font = '26px Source Code Pro, monospace';
   ctx.fillStyle = '#E2E2E9';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text.slice(5), 128, 32); // 연도는 월/년 탭에서 확인
+  ctx.fillText(text, 128, 32);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
@@ -202,8 +205,9 @@ async function buildPlanetsView(type) {
   controls.maxDistance = 40;
   document.getElementById('empty-msg')?.remove();
 
-  const planets = (await TP.buildPlanets()).filter(p => p.type === type)
-    .sort((a, b) => a.key.localeCompare(b.key)); // 날짜(키) 오름차순
+  const source = viewMode === 'others' ? TP.buildOthersPlanets : TP.buildPlanets;
+  const planets = (await source()).filter(p => p.type === type)
+    .sort((a, b) => a.key.localeCompare(b.key) || (a.owner || '').localeCompare(b.owner || '')); // 날짜 오름차순
   if (type === 'day') {
     // 오늘의 행성: 날짜 순서대로 황금각 나선에 놓음 → 가까운 날짜끼리 이어져 보이고 겹치지 않음
     // 간격 c = 행성 지름(고리 포함) x 2 + 여백. 인접한 행성 사이 거리가 항상 c 이상
@@ -216,7 +220,7 @@ async function buildPlanetsView(type) {
       const mesh = makePlanet(p, x, 0, z);
       group.add(mesh);
       planetMeshes.push(mesh);
-      const label = dateLabel(p.key);
+      const label = dateLabel(p.owner ? `${p.owner} ${p.key.slice(5)}` : p.key.slice(5));
       label.position.set(x, p.size * 1.9 + 0.5, z);
       group.add(label);
     });
@@ -233,7 +237,9 @@ async function buildPlanetsView(type) {
     const msg = document.createElement('div');
     msg.id = 'empty-msg';
     msg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:#9aa3c7';
-    msg.textContent = '아직 이 기간의 행성이 없습니다. 행성에 글 보내기 탭에서 생각을 보내 보세요.';
+    msg.textContent = viewMode === 'others'
+      ? '아직 공개된 다른 사람의 행성이 없습니다.'
+      : '아직 이 기간의 행성이 없습니다. 행성에 글 보내기 탭에서 생각을 보내 보세요.';
     $('#scene').appendChild(msg);
   }
 }
@@ -253,7 +259,7 @@ function onClick(e) {
 
 function openPlanetModal(p) {
   const label = { day: '일', month: '월', year: '년' }[p.type];
-  $('#modal-title').textContent = `${p.key} 의 행성 (${label}) · 생각 ${p.count}개`;
+  $('#modal-title').textContent = `${p.owner ? p.owner + ' 의 ' : ''}${p.key} 의 행성 (${label}) · 생각 ${p.count}개`;
   const body = $('#modal-body');
   body.innerHTML = '';
   const summary = document.createElement('div');
@@ -272,10 +278,12 @@ function openPlanetModal(p) {
 
 window.showView = async function (v) {
   const board = v === 'board';
+  viewMode = v === 'others' ? 'others' : 'mine';
   $('#view-board').classList.toggle('hidden', !board);
   $('#view-planet').classList.toggle('hidden', board);
   $('#tab-board').classList.toggle('active', board);
-  $('#tab-planet').classList.toggle('active', !board);
+  $('#tab-planet').classList.toggle('active', v === 'planet');
+  $('#tab-others').classList.toggle('active', v === 'others');
   if (!board) {
     if (!renderer) initScene();
     await buildPlanetsView(currentType);

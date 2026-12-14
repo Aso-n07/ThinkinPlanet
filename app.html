@@ -6,6 +6,12 @@
 <title>띵킹플래닛 · 워크스페이스</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
+<style>
+  .pub-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--muted); font-size: 14px; cursor: pointer; }
+  .pub-row input { width: auto; }
+  .pub-tag { color: var(--muted); }
+  .pub-tag.on { color: var(--accent-solid); }
+</style>
 <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&family=Commissioner:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet">
 <script type="importmap">
 { "imports": {
@@ -25,6 +31,7 @@
       <nav class="side-nav">
         <button id="tab-board" class="nav-item active" data-view="board" onclick="go('board')">행성에 글 보내기</button>
         <button id="tab-planet" class="nav-item" data-view="planet" onclick="go('planet')">나의 행성들</button>
+        <button id="tab-others" class="nav-item" data-view="others" onclick="go('others')">남의 행성들</button>
       </nav>
     </div>
 
@@ -65,6 +72,7 @@
             <div id="swatches" class="swatches"></div>
             <label class="custom-color" title="직접 고르기"><input id="color-pick" type="color" value="#E8C684"><span id="color-hex"></span></label>
           </div>
+          <label class="pub-row"><input id="is-public" type="checkbox"> 다른 사람도 이 생각을 볼 수 있게 공개</label>
           <div id="form-error" class="error"></div>
           <button id="save" class="primary" style="width:100%;margin-top:8px">행성으로 보내기</button>
         </div>
@@ -101,7 +109,7 @@
 <script type="module" src="js/board.js"></script>
 <script>
   function closeSidebar() { document.getElementById('drawer').classList.remove('open'); document.getElementById('overlay').classList.add('hidden'); }
-  const TITLES = { board: '행성에 글 보내기', planet: '나의 행성들' };
+  const TITLES = { board: '행성에 글 보내기', planet: '나의 행성들', others: '남의 행성들' };
   function go(v) {
     document.getElementById('page-title').textContent = TITLES[v] || '';
     document.querySelectorAll('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v));
