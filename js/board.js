@@ -1,4 +1,4 @@
-// 게시판 + 3D 행성 뷰 (Supabase 기반)
+// 행성에 글 보내기 + 나의 행성들 뷰 (Supabase 기반)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s);
 const user = await TP.currentUser();
 if (!user) location.href = 'index.html';
 
-// ---------- 게시판 ----------
+// ---------- 행성에 글 보내기 ----------
 $('#date').value = TP.today();
 
 async function renderList() {
@@ -39,7 +39,7 @@ $('#save').addEventListener('click', async () => {
   } catch (e) { $('#form-error').textContent = e.message; }
 });
 
-// ---------- 3D 행성 ----------
+// ---------- 나의 행성들 (3D) ----------
 let scene, camera, renderer, controls, group, currentType = 'day';
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -118,7 +118,7 @@ async function buildPlanetsView(type) {
     const msg = document.createElement('div');
     msg.id = 'empty-msg';
     msg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:#9aa3c7';
-    msg.textContent = '아직 이 기간의 행성이 없습니다. 게시판에서 생각을 보내 보세요.';
+    msg.textContent = '아직 이 기간의 행성이 없습니다. "행성에 글 보내기"에서 생각을 보내 보세요.';
     $('#scene').appendChild(msg);
   }
 }

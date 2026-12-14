@@ -33,7 +33,7 @@
       if (!email || pw.length < 6) throw new Error('이메일과 6자 이상 비밀번호를 입력해 주세요.');
       if (authMode === 'login') await TP.signIn(email, pw);
       else await TP.signUp(email, pw, $('#auth-nick').value.trim() || email.split('@')[0]);
-      location.reload();
+      location.href = 'app.html'; // 로그인 성공 시 개인 페이지(워크스페이스)로 이동
     } catch (e) { $('#auth-error').textContent = e.message; }
   }
   async function withdraw() {
