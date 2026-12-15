@@ -21,7 +21,7 @@
   .tg-node { cursor: default; }
   .graph-hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; text-align: center; }
   .day-group { margin: 16px 0 6px; font-size: 14px; color: var(--muted); font-family: var(--font-mono); font-weight: 500; }
-  .world-bar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 92%; }
+  .world-bar { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 92%; }
   .world-label { font-size: 13px; color: var(--muted); }
   .world-toggle { display: flex; gap: 4px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
   .world-toggle button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; }
@@ -133,7 +133,7 @@
 <script src="js/config.js"></script>
 <script type="module" src="js/store.js"></script>
 <script src="js/common.js"></script>
-<script type="module" src="js/board.js?v=world1"></script>
+<script type="module" src="js/board.js?v=world2"></script>
 <script>
   function closeSidebar() { document.getElementById('drawer').classList.remove('open'); document.getElementById('overlay').classList.add('hidden'); }
   const TITLES = { board: '행성에 글 보내기', planet: '나의 행성들', others: '남의 행성들' };
