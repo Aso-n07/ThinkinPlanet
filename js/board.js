@@ -320,6 +320,7 @@ async function openMember(m) {
   $('#view-planet').classList.remove('hidden');
   $('#back-members').classList.remove('hidden');
   $('#page-title').textContent = `${m.nickname || '익명'} 의 행성`;
+  $('#world-bar').classList.add('hidden');
   if (!renderer) initScene();
   await buildPlanetsView(currentType);
 }
@@ -327,6 +328,32 @@ $('#back-members').addEventListener('click', () => {
   ownerFilter = null;
   $('#page-title').textContent = '남의 행성들';
   window.showView('others');
+});
+
+// ---------- 세계관 토글 (나의 행성들 전용) ----------
+async function renderWorlds() {
+  const box = $('#world-toggle');
+  const worlds = [{ id: null, name: '기본' }, ...(await TP.listWorlds())];
+  const cur = TP.getWorldId();
+  box.innerHTML = '';
+  for (const w of worlds) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = w.name;
+    b.classList.toggle('active', (w.id || null) === (cur || null));
+    b.onclick = async () => { TP.setWorldId(w.id); await renderWorlds(); await buildPlanetsView(currentType); };
+    box.appendChild(b);
+  }
+}
+$('#world-new').addEventListener('click', async () => {
+  const name = prompt('새 세계관 이름을 입력하세요 (최대 30자)');
+  if (name === null) return;
+  try {
+    const w = await TP.createWorld(name);
+    TP.setWorldId(w.id);
+    await renderWorlds();
+    await buildPlanetsView(currentType);
+  } catch (e) { alert(e.message); }
 });
 
 window.showView = async function (v) {
@@ -344,6 +371,8 @@ window.showView = async function (v) {
   if (board) renderList();
   else if (members) await renderMembers();
   else {
+    $('#world-bar').classList.toggle('hidden', viewMode === 'others');
+    if (viewMode !== 'others') await renderWorlds();
     if (!renderer) initScene();
     await buildPlanetsView(currentType);
   }
