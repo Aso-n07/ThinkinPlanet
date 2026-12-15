@@ -1,5 +1,5 @@
 // 데이터 계층 (Supabase) + 행성 규칙 (일/월/년)
-// 모든 함수는 async 입니다. 테이블/RLS 는 supabase/schema.sql 및 migrations 기준.
+// 모든 함수는 async 입니다. 테이블/RLS 는 supabase/schema.sql 기준.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const sb = createClient(window.TP_CONFIG.SUPABASE_URL, window.TP_CONFIG.SUPABASE_KEY);
@@ -68,11 +68,34 @@ function colorRank(rows) { // rows: [{id, created_at}] → Map(id -> 저장 순�
 // 생각의 색: 작성자가 고른 color 를 쓰고, 없으면(기존 글) 기본 팔레트 색
 function resolveColor(t, rank) { return t.color || PALETTE[(rank.get(t.id) ?? 0) % PALETTE.length]; }
 
-async function listThoughts() {
-  // 내 생각 목록: 내 글만 (공개 정책으로 남의 공개 글이 RLS 를 통과하므로 직접 거름)
+// ---- 세계관 (행성 묶음) ----
+// 현재 선택한 세계관은 브라우저에 저장. null 이면 '기본 세계관'
+const WORLD_KEY = 'tp.currentWorld';
+function getWorldId() { return localStorage.getItem(WORLD_KEY) || null; }
+function setWorldId(id) { if (id) localStorage.setItem(WORLD_KEY, id); else localStorage.removeItem(WORLD_KEY); }
+async function listWorlds() {
   const me = await currentUser();
   if (!me) return [];
-  const { data, error } = await sb.from('thoughts').select('*').eq('user_id', me.id).is('deleted_at', null)
+  const { data, error } = await sb.from('worlds').select('id, name, created_at').eq('user_id', me.id).order('created_at');
+  if (error) throw new Error(error.message);
+  return data;
+}
+async function createWorld(name) {
+  const n = (name || '').trim();
+  if (!n) throw new Error('세계관 이름을 입력해 주세요.');
+  const me = await currentUser();
+  const { data, error } = await sb.from('worlds').insert({ user_id: me.id, name: n }).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+// 현재 세계관으로 맞는 조건 (기본 세계관 = world_id 가 null)
+function inWorld(q, worldId) { return worldId ? q.eq('world_id', worldId) : q.is('world_id', null); }
+
+async function listThoughts() {
+  // 내 생각 목록: 내 글만, 현재 세계관만
+  const me = await currentUser();
+  if (!me) return [];
+  const { data, error } = await inWorld(sb.from('thoughts').select('*').eq('user_id', me.id).is('deleted_at', null), getWorldId())
     .order('written_on', { ascending: false }).order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
   const rank = colorRank(data);
@@ -85,7 +108,7 @@ async function addThought(content, writtenOn, color, isPublic = false) {
   if (!/^#[0-9A-Fa-f]{6}$/.test(color || '')) throw new Error('행성 색상을 선택해 주세요.');
   const u = await currentUser();
   const { data, error } = await sb.from('thoughts')
-    .insert({ user_id: u.id, content: text, written_on: writtenOn, color, is_public: !!isPublic }).select().single();
+    .insert({ user_id: u.id, content: text, written_on: writtenOn, color, is_public: !!isPublic, world_id: getWorldId() }).select().single();
   if (error) throw new Error(error.message);
   await syncSafe([writtenOn]);
   return data;
@@ -104,17 +127,9 @@ async function deleteThought(id) {
   await syncSafe([date]);
 }
 
-// 글 공개 여부 변경 (작성자 본인만 가능 - RLS)
-async function setThoughtPublic(id, isPublic) {
-  const { error } = await sb.from('thoughts').update({ is_public: !!isPublic }).eq('id', id);
-  if (error) throw new Error(error.message);
-}
-
 // ---- 행성 ----
-// 생각 저장 시 syncPlanetRows 로 planets / planet_thoughts 를 함께 맞춥니다.
 const keyOf = (type, d) => (type === 'day' ? d : type === 'month' ? d.slice(0, 7) : d.slice(0, 4));
-// planets 테이블(기간별 행성) + planet_thoughts(연결) 를 읽어 3D 행성을 만듭니다.
-// planets 에 아직 반영되지 않은 기간(동기화 실패 등)는 thoughts 를 보충해 빠뜨리지 않게 합니다.
+// 행성은 현재 세계관의 생각에서 바로 계산합니다.
 function makePlanet(type, key, thoughts, id) {
   const sorted = [...thoughts].sort((a, b) => b.written_on.localeCompare(a.written_on) || b.created_at.localeCompare(a.created_at));
   const byTime = [...thoughts].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -126,45 +141,34 @@ function makePlanet(type, key, thoughts, id) {
   };
 }
 async function buildPlanets() {
-  // 나의 행성들: 반드시 내 글/내 행성만 (공개 정책 때문에 남의 공개 글도 RLS 를 통과함)
+  // 나의 행성들: 반드시 내 글/내 행성만 (공개 정책 때문에 남의 공개 글도 RLS 를 통과하므로 직접 거름)
   const me = await currentUser();
   if (!me) return [];
-  const { data: ths, error } = await sb.from('thoughts').select('*').eq('user_id', me.id).is('deleted_at', null);
+  const { data: ths, error } = await inWorld(sb.from('thoughts').select('*').eq('user_id', me.id).is('deleted_at', null), getWorldId());
   if (error) throw new Error(error.message);
   const rank = colorRank(ths);
   const all = ths.map(t => ({ ...t, color: resolveColor(t, rank) }));
-  const byId = new Map(all.map(t => [t.id, t]));
-
-  const { data: pls, error: e2 } = await sb.from('planets').select('id, period_type, period_key').eq('user_id', me.id);
-  if (e2) throw new Error(e2.message);
-  const { data: links, error: e3 } = await sb.from('planet_thoughts').select('planet_id, thought_id');
-  if (e3) throw new Error(e3.message);
-  const members = new Map();
-  for (const l of links) {
-    const t = byId.get(l.thought_id);
-    if (!t) continue;
-    if (!members.has(l.planet_id)) members.set(l.planet_id, []);
-    members.get(l.planet_id).push(t);
-  }
-
+  // 현재 세계관의 생각만으로 일/월/년 행성을 만듦 (월 행성 = 그 달 생각, 년 행성 = 그 해 생각)
   const planets = [];
-  const seen = new Set();
-  for (const p of pls) {
-    // 기간이 다른 생각은 붙지 않음: 행성 키(날짜/월/년)와 생각 날짜가 맞는 것만 남김
-    const ts = (members.get(p.id) || []).filter(t => keyOf(p.period_type, t.written_on) === p.period_key);
-    if (!ts.length) continue;
-    planets.push(makePlanet(p.period_type, p.period_key, ts, p.id));
-    seen.add(p.period_type + '|' + p.period_key);
-  }
-  // 보충: planets 에 빠진 기간은 thoughts 에서 직접 집계
   for (const type of ['day', 'month', 'year']) {
     const keys = [...new Set(all.map(t => keyOf(type, t.written_on)))];
-    for (const key of keys) {
-      if (seen.has(type + '|' + key)) continue;
-      planets.push(makePlanet(type, key, all.filter(t => keyOf(type, t.written_on) === key)));
-    }
+    for (const key of keys) planets.push(makePlanet(type, key, all.filter(t => keyOf(type, t.written_on) === key)));
   }
   return planets;
+}
+
+// 생각 저장은 이미 끝났으므로 행성 동기화 자리는 비워 둡니다.
+// 세계관별로 행성을 나누므로 planets 캐시 테이블은 읽지 않고, 행성은 생각에서 바로 계산합니다.
+async function syncSafe() {}
+async function writtenOnOf(id) {
+  const { data, error } = await sb.from('thoughts').select('written_on').eq('id', id).single();
+  if (error) throw new Error(error.message);
+  return data.written_on;
+}
+// 글 공개 여부 변경 (작성자 본인만 가능 - RLS)
+async function setThoughtPublic(id, isPublic) {
+  const { error } = await sb.from('thoughts').update({ is_public: !!isPublic }).eq('id', id);
+  if (error) throw new Error(error.message);
 }
 
 // 회원 목록: 가입한 모든 사람 (닉네임, 가입일, 공개 글 수). 내 계정은 isMe 로 표시
@@ -179,7 +183,7 @@ async function listMembers() {
   return us.map(u => ({ id: u.id, nickname: u.nickname, joined: u.created_at, publicCount: cnt.get(u.id) || 0, isMe: !!me && me.id === u.id }));
 }
 
-// 남의 행성들: 다른 사람이 공개한 글만 사용자별·기간별로 묶어 행성을 만듭니다 (작성자 닉네임 포함)
+// 남의 행성들: 다른 사람이 공개한 글만 사용자별·기간별로 묶어 행성으로 만듭니다 (작성자 닉네임 포함)
 async function buildOthersPlanets() {
   const me = await currentUser();
   let q = sb.from('thoughts').select('*').eq('is_public', true).is('deleted_at', null);
@@ -209,49 +213,6 @@ async function buildOthersPlanets() {
   return planets;
 }
 
-// planets / planet_thoughts 테이블을 기간 단위로 맞춤 (생각 저장·수정·삭제 때 호출)
-function periodBounds(type, key) {
-  const s = type === 'day' ? key : type === 'month' ? key + '-01' : key + '-01-01';
-  const e = new Date(s + 'T00:00:00Z');
-  if (type === 'day') e.setUTCDate(e.getUTCDate() + 1);
-  else if (type === 'month') e.setUTCMonth(e.getUTCMonth() + 1);
-  else e.setUTCFullYear(e.getUTCFullYear() + 1);
-  return [s, e.toISOString().slice(0, 10)];
-}
-async function syncPlanetRows(dates) {
-  const u = await currentUser();
-  if (!u) return;
-  const keys = new Set();
-  for (const d of dates) for (const type of ['day', 'month', 'year']) keys.add(type + '|' + keyOf(type, d));
-  for (const k of keys) {
-    const [type, key] = k.split('|');
-    const [s, e] = periodBounds(type, key);
-    const { data: rows, error } = await sb.from('thoughts').select('id, content')
-      .eq('user_id', u.id).is('deleted_at', null).gte('written_on', s).lt('written_on', e);
-    if (error) throw new Error(error.message);
-    if (!rows.length) {
-      await sb.from('planets').delete().eq('user_id', u.id).eq('period_type', type).eq('period_key', key);
-      continue;
-    }
-    const { data: pl, error: pe } = await sb.from('planets').upsert(
-      { user_id: u.id, period_type: type, period_key: key,
-        thought_count: rows.length, char_total: rows.reduce((n, r) => n + r.content.length, 0) },
-      { onConflict: 'user_id,period_type,period_key' }).select('id').single();
-    if (pe) throw new Error(pe.message);
-    await sb.from('planet_thoughts').delete().eq('planet_id', pl.id);
-    const { error: le } = await sb.from('planet_thoughts').insert(rows.map(r => ({ planet_id: pl.id, thought_id: r.id })));
-    if (le) throw new Error(le.message);
-  }
-}
-// 생각 저장은 이미 끝났으므로, 행성 테이블 동기화 실패가 저장 실패로 보이지 않게 경고만 남김
-async function syncSafe(dates) {
-  try { await syncPlanetRows(dates); } catch (e) { console.warn('planets 동기화 실패:', e.message); }
-}
-async function writtenOnOf(id) {
-  const { data, error } = await sb.from('thoughts').select('written_on').eq('id', id).single();
-  if (error) throw new Error(error.message);
-  return data.written_on;
-}
 // 색상별 생각 수 (평균 아님, 색 그대로 세기). [{color, count}] 를 많은 순으로
 function countColors(thoughts) {
   const m = new Map();
@@ -265,6 +226,7 @@ function planetSize(count) {
 
 window.TP = {
   signUp, signIn, signOut, currentUser, deleteAccount,
-  listThoughts, addThought, updateThought, deleteThought, setThoughtPublic,
-  buildPlanets, buildOthersPlanets, listMembers, planetSize, today, PALETTE, countColors,
+  listThoughts, addThought, updateThought, deleteThought,
+  buildPlanets, buildOthersPlanets, listMembers, setThoughtPublic, planetSize, today, PALETTE, countColors,
+  listWorlds, createWorld, getWorldId, setWorldId,
 };
